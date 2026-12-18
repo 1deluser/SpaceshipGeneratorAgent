@@ -14,12 +14,16 @@ futásidőben, kódból generálódik.
 
 ---
 
-## 🚀 Blender addon (v1.0.0)
+## 🚀 Blender addon (v1.2.0)
 
-A projekt fő szállítása mostantól egy **valódi Blender addon**: telepítsd a
+**[⬇︎ spaceship_generator_addon.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/raw/v1.2.0/release/spaceship_generator_addon.zip)** — vagy a
+[v1.2.0 release](https://github.com/1deluser/SpaceshipGeneratorAgent/releases/tag/v1.2.0) oldaláról.
+
+A projekt fő szállítása egy **valódi Blender addon**: telepítsd a
 `spaceship_generator_addon.zip`-et (*Preferences ▸ Add-ons ▸ Install from Disk*),
 és a *3D Viewport ▸ N ▸ Spaceship* panelen (vagy a *Modifiers* fülön) generálhatsz
-letisztult, mid-poly űrhajókat. Részletek: [`blender_addon/README_HU.md`](blender_addon/README_HU.md).
+letisztult, mid-poly űrhajókat. Blender **4.2 – 5.0**. Részletek:
+[`blender_addon/README_HU.md`](blender_addon/README_HU.md).
 
 ![Blender addon](blender_addon/previews/preview_02_ion.png)
 

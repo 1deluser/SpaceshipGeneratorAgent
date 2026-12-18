@@ -30,42 +30,54 @@ def _set(node, names, value):
     return False
 
 
+GROUP_INPUTS = (
+    ("Base Color", 'NodeSocketColor'),
+    ("Paint Color", 'NodeSocketColor'),
+    ("Accent Color", 'NodeSocketColor'),
+    ("Metallic", 'NodeSocketFloat'),
+    ("Roughness", 'NodeSocketFloat'),
+    ("Top Gradient", 'NodeSocketFloat'),
+    ("Bump Strength", 'NodeSocketFloat'),
+)
+# Every control is passed through as an output too, so a material can *read* a
+# control (a group input socket cannot be the source of a link - Blender 4.5+
+# rejects "same input/output direction" links with an error).
+GROUP_OUTPUTS = GROUP_INPUTS
+
+# Controls that go straight through, and the two that pass a multiplier node.
+_DIRECT = ("Base Color", "Paint Color", "Accent Color", "Top Gradient", "Bump Strength")
+_MATRIX = ("Metallic", "Roughness")
+
+
 def ensure_group():
     """Node group holding the shared, labelled paint controls."""
     tree = bpy.data.node_groups.get(GROUP_NAME)
     if tree is not None:
-        outs = [item.name for item in tree.interface.items_tree
-                if getattr(item, "in_out", "") == 'OUTPUT']
-        if "Base Color" in outs and "Metallic" in outs:
+        outs = {item.name for item in tree.interface.items_tree
+                if getattr(item, "in_out", "") == 'OUTPUT'}
+        if all(name in outs for name, _kind in GROUP_OUTPUTS):
             return tree
+        # an older/incomplete group (e.g. from v1.2.0): drop it and rebuild below
         bpy.data.node_groups.remove(tree)
 
     tree = bpy.data.node_groups.new(GROUP_NAME, 'ShaderNodeTree')
     tree.use_fake_user = True
     itf = tree.interface
-    specs = (
-        ("Base Color", 'NodeSocketColor'),
-        ("Paint Color", 'NodeSocketColor'),
-        ("Accent Color", 'NodeSocketColor'),
-        ("Metallic", 'NodeSocketFloat'),
-        ("Roughness", 'NodeSocketFloat'),
-        ("Top Gradient", 'NodeSocketFloat'),
-        ("Bump Strength", 'NodeSocketFloat'),
-    )
-    for name, kind in specs:
+    for name, kind in GROUP_INPUTS:
         itf.new_socket(name=name, in_out='INPUT', socket_type=kind)
-    for name, kind in specs:
-        if name in ("Base Color", "Paint Color", "Accent Color", "Metallic", "Roughness", "Bump Strength"):
-            itf.new_socket(name=name, in_out='OUTPUT', socket_type=kind)
+    for name, kind in GROUP_OUTPUTS:
+        itf.new_socket(name=name, in_out='OUTPUT', socket_type=kind)
 
     group_in = tree.nodes.new('NodeGroupInput')
     group_in.location = (-420, 0)
     group_out = tree.nodes.new('NodeGroupOutput')
     group_out.location = (420, 0)
-    tree.links.new(group_in.outputs["Base Color"], group_out.inputs["Base Color"])
+
+    for name in _DIRECT:
+        tree.links.new(group_in.outputs[name], group_out.inputs[name])
 
     # metallic / roughness matrices (the video's Multiply nodes)
-    for src in ("Metallic", "Roughness"):
+    for src in _MATRIX:
         mul = tree.nodes.new('ShaderNodeMath')
         mul.operation = 'MULTIPLY'
         mul.label = src + " Matrix"
@@ -73,9 +85,6 @@ def ensure_group():
         mul.inputs[1].default_value = 1.0
         tree.links.new(group_in.outputs[src], mul.inputs[0])
         tree.links.new(mul.outputs[0], group_out.inputs[src])
-    tree.links.new(group_in.outputs["Paint Color"], group_out.inputs["Paint Color"])
-    tree.links.new(group_in.outputs["Bump Strength"], group_out.inputs["Bump Strength"])
-    tree.links.new(group_in.outputs["Accent Color"], group_out.inputs["Accent Color"])
     return tree
 
 
@@ -136,7 +145,7 @@ def _gradient_color(nt, ctrl, x=-500):
     strength.location = (x + 40, 320)
     strength.inputs[1].default_value = 1.0
     mix.inputs['Fac'].default_value = 0.55
-    nt.links.new(ctrl.inputs['Top Gradient'], strength.inputs[0])
+    nt.links.new(ctrl.outputs['Top Gradient'], strength.inputs[0])
     nt.links.new(strength.outputs[0], mix.inputs['Fac'])
     nt.links.new(tex.outputs['Generated'], sep.inputs['Vector'])
     nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
