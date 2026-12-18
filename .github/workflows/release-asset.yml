@@ -1,0 +1,29 @@
+name: Attach release bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload spaceship-generator.zip to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release view "$TAG" >/dev/null || gh release create "$TAG" --title "Spaceship Generator $TAG" --notes "Procedural mid-poly spaceship generator"
+          gh release upload "$TAG" spaceship-generator.zip --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | .name + " " + (.size|tostring)'
