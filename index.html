@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Spaceship Generator — procedurális mid-poly űrhajók</title>
+    <meta name="description" content="Végtelen variációjú, letisztult aerodinamikus űrhajó-generátor böngészőben. Minden paraméter állítható, GLB/OBJ/STL exporttal." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' font-size='78'>🛰️</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="panel-open">
+    <div class="app">
+      <header class="topbar">
+        <button id="sidebar-toggle" class="icon-btn only-mobile" title="Panel">☰</button>
+        <div class="brand">
+          <span class="logo">◈</span>
+          <span class="brand-text"><b>SPACESHIP</b><i>GENERATOR</i></span>
+        </div>
+
+        <div class="seed-box">
+          <label for="seed">SEED</label>
+          <input id="seed" type="number" min="0" max="99999" value="4021" />
+          <button id="seed-dice" class="icon-btn" title="Új seed">⟳</button>
+        </div>
+
+        <select id="preset" class="preset" title="Előbeállítás"></select>
+
+        <div class="spacer"></div>
+
+        <button id="btn-random" class="btn primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7M21 16v5h-5M14 14l7 7M3 8V3h5M10 10L3 3"/></svg>
+          <span class="btn-label">Randomizálás</span>
+        </button>
+
+        <div class="menu-wrap">
+          <button id="btn-export" class="btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>
+            <span class="btn-label">Letöltés</span>
+          </button>
+          <div id="export-menu" class="menu">
+            <button data-format="glb"><b>GLB</b><span>Blender, Unity, Unreal</span></button>
+            <button data-format="obj"><b>OBJ</b><span>univerzális 3D</span></button>
+            <button data-format="stl"><b>STL</b><span>3D nyomtatás</span></button>
+            <button data-format="png"><b>PNG</b><span>átlátszó render</span></button>
+            <button data-format="json"><b>JSON</b><span>paraméterek + seed</span></button>
+          </div>
+        </div>
+
+        <button id="btn-share" class="btn ghost" title="Link a beállításokkal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg>
+          Link
+        </button>
+      </header>
+
+      <div class="layout">
+        <aside class="sidebar" id="sidebar">
+          <div class="ship-card">
+            <div id="preset-slot" class="preset-slot"></div>
+            <div class="ship-name-row">
+              <input id="ship-name" class="ship-name" type="text" maxlength="28" spellcheck="false" placeholder="A hajó neve" />
+              <button id="name-dice" class="icon-btn" title="Új név">⟳</button>
+            </div>
+            <div class="ship-meta">
+              <span id="hud-tris">–</span>
+              <span id="hud-size">–</span>
+              <span id="hud-seed">–</span>
+            </div>
+          </div>
+
+          <div id="sections" class="sections"></div>
+
+          <footer class="side-foot">
+            <p><b>Hogyan működik?</b> Minden hajó egyetlen seedből épül fel. Allítsd a csúszkákat, vagy kérj egy teljesen újat a Randomizálás gombbal.</p>
+            <p class="tiny">Saját, original procedurális modell — a geometria kizárólag kódból generálódik, nincs benne külső modell vagy textúra.</p>
+          </footer>
+        </aside>
+
+        <main class="stage" id="stage">
+          <canvas id="view"></canvas>
+          <div class="stage-title">
+            <b id="ship-title">–</b>
+            <span>procedurális · mid-poly · aerodinamikus</span>
+          </div>
+
+          <div class="viewbar">
+            <button id="tg-rotate" class="chip on">Auto-forgás</button>
+            <button id="tg-grid" class="chip">Rács</button>
+            <button id="tg-wire" class="chip">Wireframe</button>
+            <button id="tg-fx" class="chip on">Hajtómű FX</button>
+            <select id="quality" class="chip-select" title="Felbontás">
+              <option value="low">Low-poly</option>
+              <option value="mid" selected>Mid-poly</option>
+              <option value="high">High-poly</option>
+            </select>
+            <button id="btn-frame" class="chip">Középre</button>
+            <button id="btn-shot" class="chip">PNG</button>
+          </div>
+
+          <div class="mouse-hint">húzd a forgatáshoz · görgő = zoom · jobb gomb = mozgatás</div>
+        </main>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
