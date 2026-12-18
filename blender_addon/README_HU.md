@@ -2,6 +2,9 @@
 
 Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5 / 5.0) —
 **élő frissítéssel**: a csúszka mozgatására a hajó azonnal újraépül.
+A v1.4.0 („**Overhaul 1**”) óta minden részlet, szárny és hajtómű egzakt
+tükörben épül, nincs hard limit egyetlen csúszkán sem, és a törzs hét formából,
+modulokból, facetált lapokból és lemezhézagokból áll össze.
 Egy kattintásra felépül egy letisztult, aerodinamikus hajó: törzs, szárnyak,
 hajtóművek, panelek, csövek, greeble-ök, pilótafülke, festés és animált lángok.
 Minden paraméter csúszkával állítható, a generálás determinisztikus (mag-alapú).
@@ -159,7 +162,7 @@ ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
 
 ## Változások
 
-### v1.4.0 — szimmetria, szabad értékek, hajótest-variációk, ablakok, fegyverek
+### v1.4.0 „Overhaul 1” — szimmetria, szabad értékek, hajótest-variációk, ablakok, fegyverek
 
 - **Szimmetria-javítás (a legfontosabb).** Eddig a részletek véletlen helyre, kis
   példányban kerültek, ezért gyakran csak az egyik oldalon látszottak. Most minden

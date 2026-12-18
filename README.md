@@ -14,7 +14,7 @@ futásidőben, kódból generálódik.
 
 ---
 
-## v1.4.0
+## v1.4.0 — „Overhaul 1”
 
 - Szimmetria: minden részlet, szárny és hajtómű egzakt X-tükörben (95–100%).
 - Nincs hard limit egyetlen csúszkán sem.
