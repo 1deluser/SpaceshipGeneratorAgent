@@ -27,6 +27,11 @@ class Hull:
         self.rings = 44 if quality == 'mid' else (60 if quality == 'high' else 26)
         self.radial = 40 if quality == 'mid' else (52 if quality == 'high' else 22)
 
+        # never let a wild slider value produce a degenerate mesh
+        self.L = max(0.4, self.L)
+        self.HW = max(0.05, abs(self.HW))
+        self.HH = max(0.05, abs(self.HH))
+
         rng = Rng(int(p.seed) * 7919 + 13)
         self.nose_t = 0.17 + rng.float(0, 0.13)
         self.tail_t = 0.66 + rng.float(0, 0.2)
@@ -37,6 +42,83 @@ class Hull:
         self.top_bias = 1.0 + rng.spread(0.12)
         self.bottom_bias = 1.0 + rng.spread(0.1)
         self.shoulder = 0.04 + rng.float(0, 0.08)
+
+        # ---------------------------------------------------- shape archetype --
+        self.box_extra = 0.0
+        self.profile_pow = 1.0
+        self._apply_archetype(str(getattr(p, 'hull_shape', 'DART')).upper())
+
+        # ------------------------------------------------- hull segmentation --
+        self.seg_count = max(0, int(getattr(p, 'hull_segments', 0)))
+        self.seg_seam = clamp(float(getattr(p, 'segment_seam', 0.35)), 0.0, 1.0)
+        self.seg_scales = []
+        if self.seg_count > 0:
+            jitter = float(getattr(p, 'segment_jitter', 0.55))
+            for i in range(self.seg_count):
+                self.seg_scales.append(1.0 + rng.spread(0.16 * jitter))
+        self.swell = float(getattr(p, 'hull_swell', 0.0))
+        self.waist = float(getattr(p, 'hull_waist', 0.0))
+
+    def _apply_archetype(self, shape):
+        """Bias the nose/tail/bloat parameters so each archetype reads clearly."""
+        if shape == 'NEEDLE':
+            self.nose_t = 0.30 + self.nose_t * 0.30
+            self.nose_pow = max(1.15, self.nose_pow + 0.25)
+            self.w_bulge *= 0.5
+            self.h_bulge *= 0.5
+            self.box_extra = -0.45
+        elif shape == 'DART':
+            self.nose_t = 0.13 + self.nose_t * 0.25
+            self.tail_t = max(self.tail_t, 0.72)
+            self.w_bulge += 0.06
+            self.box_extra = 0.35
+        elif shape == 'BRICK':
+            self.nose_t = 0.045
+            self.tail_t = 0.94
+            self.nose_pow = 0.45
+            self.box_extra = 2.1
+            self.w_bulge *= 0.25
+            self.h_bulge *= 0.25
+        elif shape == 'POD':
+            self.nose_t = 0.24
+            self.tail_t = 0.60
+            self.nose_pow = 1.5
+            self.w_bulge += 0.30
+            self.h_bulge += 0.26
+            self.box_extra = 0.6
+        elif shape == 'BULB':
+            self.w_bulge += 0.42
+            self.h_bulge += 0.36
+            self.nose_pow = 1.25
+        elif shape == 'SLUG':
+            self.nose_t = 0.14
+            self.tail_t = 0.86
+            self.nose_pow = 1.9
+            self.w_bulge *= 0.2
+            self.h_bulge *= 0.2
+            self.box_extra = 1.1
+        elif shape == 'CIGAR':
+            self.nose_t = 0.20
+            self.tail_t = 0.74
+            self.nose_pow = 1.6
+            self.w_bulge *= 0.35
+            self.h_bulge *= 0.35
+
+    def seg_mod(self, t):
+        """Width/height multiplier for the modular hull look (1.0 = smooth)."""
+        if self.seg_count <= 0 or not self.seg_scales:
+            return 1.0
+        n = self.seg_count
+        u = clamp(t, 0.0, 0.999999) * n
+        k = min(int(u), n - 1)
+        frac = u - k
+        a = self.seg_scales[k]
+        b = self.seg_scales[min(k + 1, n - 1)]
+        value = a + (b - a) * smoothstep(frac)
+        if self.seg_seam > 0.0 and k < n - 1:
+            d = min(frac, 1.0 - frac)
+            value *= 1.0 - 0.42 * self.seg_seam * math.exp(-((d / 0.055) ** 2))
+        return value
 
     # ------------------------------------------------------------------ shape --
     def width_at(self, t):
@@ -54,6 +136,7 @@ class Hull:
         if t > self.tail_t:
             u = smoothstep((t - self.tail_t) / max(1e-4, 1.0 - self.tail_t))
             f *= 1.0 - float(p.tail_taper) * (u ** self.tail_pow)
+        f *= self._volume(t)
         return max(0.004, f)
 
     def height_at(self, t):
@@ -70,10 +153,22 @@ class Hull:
         if t > self.tail_t:
             u = smoothstep((t - self.tail_t) / max(1e-4, 1.0 - self.tail_t))
             f *= 1.0 - float(p.tail_taper) * 0.85 * (u ** self.tail_pow)
+        f *= self._volume(t)
         return max(0.006, f)
 
+    def _volume(self, t):
+        """Swell, waist and per-module scaling, shared by width and height."""
+        m = self.seg_mod(t)
+        body = math.sin(math.pi * clamp(t, 0.0, 1.0))
+        if self.swell:
+            m *= 1.0 + self.swell * 0.45 * body
+        if self.waist:
+            m *= 1.0 - self.waist * 0.55 * math.exp(-(((t - 0.5) / 0.12) ** 2))
+        return max(0.05, m)
+
     def exp(self):
-        return 2.0 + 5.0 * (float(self.p.roundness) ** 1.25)
+        e = 2.0 + 5.0 * (float(self.p.roundness) ** 1.25) + self.box_extra
+        return max(1.9, min(14.0, e))
 
     def center_z(self, t):
         p = self.p
@@ -136,15 +231,29 @@ class Hull:
                         a[2] + (b[2] - a[2]) * f))
         return out
 
+    def facets(self):
+        """Number of cross-section facets (0 = smooth circle)."""
+        try:
+            n = int(getattr(self.p, 'hull_facets', 0))
+        except Exception:
+            n = 0
+        return n if n >= 5 else 0
+
     def build(self, mb, include_paint=True):
+        nf = self.facets()
         rings = []
         for i in range(self.rings):
             t = 0.004 + (i / (self.rings - 1)) * 0.992
-            rings.append(self.ring(t))
+            if nf:
+                # equal-angle points keep every panel planar; no arc-length warp
+                rings.append([self.point(t, (k / nf) * TAU) for k in range(nf)])
+            else:
+                rings.append(self.ring(t))
 
         verts = [v for ring in rings for v in ring]
         faces = []
-        R = self.radial
+        R = nf if nf else self.radial
+        smooth_hull = not nf
         for i in range(self.rings - 1):
             for j in range(R):
                 j2 = (j + 1) % R
@@ -153,15 +262,65 @@ class Hull:
                 c = (i + 1) * R + j2
                 d = (i + 1) * R + j
                 faces.append((a, b, c, d))
-        mb.add(verts, faces, mat=MAT_MAIN, smooth=True)
+        mb.add(verts, faces, mat=MAT_MAIN, smooth=smooth_hull)
 
         # nose and tail caps
-        mb.add_convex_fan(rings[0], mat=MAT_MAIN, smooth=True, flip=True)
-        mb.add_convex_fan(rings[-1], mat=MAT_MAIN, smooth=True, flip=False)
+        mb.add_convex_fan(rings[0], mat=MAT_MAIN, smooth=smooth_hull, flip=True)
+        mb.add_convex_fan(rings[-1], mat=MAT_MAIN, smooth=smooth_hull, flip=False)
 
         if include_paint:
             self._paint(mb)
+        self._panel_lines(mb)
         self._blisters(mb)
+
+    def _panel_lines(self, mb):
+        """Engraved plate seams: the single strongest "hard surface" cue.
+
+        Two families of thin dark bands sit a hair above the hull: longitudinal
+        seams running nose to tail and circumferential seams splitting the hull
+        into plate rings.  Density comes from ``panel_lines``.
+        """
+        density = float(getattr(self.p, 'panel_lines', 1.0))
+        if density <= 0.01:
+            return
+        lift = 0.011
+
+        # longitudinal seams
+        n_long = max(2, min(24, int(8 * density)))
+        t0, t1 = 0.055, 0.955
+        steps = 26
+        for k in range(n_long):
+            theta = (k + 0.5) * (TAU / n_long)
+            w = 0.008 + 0.004 * density
+            grid = []
+            for i in range(steps + 1):
+                t = t0 + (t1 - t0) * i / steps
+                env = 1.0
+                if t < 0.12:
+                    env = smoothstep(t / 0.12)
+                elif t > 0.88:
+                    env = smoothstep((0.955 - t) / 0.075)
+                ww = w * max(0.0, env)
+                row = [self.point(t, theta + (j / 2 * 2 - 1) * ww, offset=lift + 0.0022)
+                       for j in range(3)]
+                grid.append(row)
+            mb.add_quad_grid(grid, mat=MAT_DARK, smooth=True)
+
+        # circumferential seams
+        n_ring = max(2, min(30, int(9 * density)))
+        ring_w = 0.0035
+        for k in range(n_ring):
+            t = clamp(0.14 + (0.78 * (k + 0.6) / n_ring), 0.05, 0.95)
+            seg = 16
+            grid = []
+            for i in range(3):
+                tt = t + (i - 1) * ring_w
+                row = []
+                for j in range(seg + 1):
+                    th = (j / seg) * TAU
+                    row.append(self.point(tt, th, offset=lift))
+                grid.append(row)
+            mb.add_quad_grid(grid, mat=MAT_DARK, smooth=True)
 
     def _patch(self, mb, t0, t1, range_fn, mat, cols=6, rows=20, off=0.012):
         grid = []
@@ -221,7 +380,8 @@ class Hull:
             push = float(p.shape_offset) * self.HW * 0.06
             mat = MAT_MAIN if prng.bool(0.72) else (MAT_PAINT if prng.bool(0.55) else MAT_DARK)
             for sgn in (1.0, -1.0):
-                theta = theta0 * sgn
+                # mirror across X (theta -> pi - theta), not top/bottom
+                theta = theta0 if sgn > 0 else math.pi - theta0
                 base = self.point(t, theta)
                 nrm = self.normal(t, theta)
                 tangent = normalize(sub(self.point(clamp(t + 0.01, 0, 1), theta),
