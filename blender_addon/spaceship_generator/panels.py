@@ -29,7 +29,7 @@ def _section(layout, params, title, items):
     col = box.column(align=True)
     for name, label in items:
         if name in params.bl_rna.properties:
-            col.prop(params, name, text=label or None)
+            col.prop(params, name, text=label if label else "")
 
 
 def _toggle(layout, params, prop, text):
