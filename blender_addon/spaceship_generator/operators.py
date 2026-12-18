@@ -3,6 +3,7 @@
 import os
 import random
 import re
+import traceback
 
 import bpy
 from bpy.props import BoolProperty
@@ -33,8 +34,9 @@ class SPACESHIP_OT_generate(bpy.types.Operator):
         try:
             ship = create_ship(params, context)
         except Exception as exc:  # keep the UI alive, report the reason
+            traceback.print_exc()
             self.report({'ERROR'}, "Generálási hiba: %s" % exc)
-            raise
+            return {'CANCELLED'}
         count = len(ship.data.polygons)
         self.report({'INFO'}, "Spaceship: %s – %d poligon" % (params.ship_name, count))
         return {'FINISHED'}

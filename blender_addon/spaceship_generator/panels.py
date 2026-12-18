@@ -5,6 +5,39 @@ import bpy
 from .props import SECTIONS
 
 
+_ICON_SET = None
+
+
+def _icon_set():
+    """Icon identifiers available in this Blender build, or None if unknown.
+
+    Blender occasionally drops icons (``IMAGE_REFRESH`` vanished in 5.0) and a
+    missing icon raises TypeError in the middle of a draw call, which kills the
+    whole panel.  When we cannot ask the RNA enum we simply trust the caller,
+    because every icon used below exists in 4.2 ... 5.0.
+    """
+    global _ICON_SET
+    if _ICON_SET is None:
+        found = set()
+        try:
+            fn = bpy.types.UILayout.bl_rna.functions.get("operator")
+            prop = fn.parameters.get("icon") if fn is not None else None
+            if prop is not None:
+                found = {item.identifier for item in prop.enum_items}
+        except Exception:
+            found = set()
+        _ICON_SET = found or None
+    return _ICON_SET
+
+
+def icon(name, fallback='NONE'):
+    """Return *name* when this Blender has that icon, else *fallback*."""
+    valid = _icon_set()
+    if valid is None or name in valid:
+        return name
+    return fallback if fallback in valid else 'NONE'
+
+
 def _params(context):
     return getattr(context.scene, "spaceship", None)
 
@@ -13,14 +46,16 @@ def _buttons(layout, context):
     col = layout.column(align=True)
     row = col.row(align=True)
     row.scale_y = 1.4
-    row.operator("spaceship.generate", text="Generate Ship", icon='FILE_REFRESH')
+    row.operator("spaceship.generate", text="Generate Ship",
+                 icon=icon('FILE_REFRESH'))
     row = col.row(align=True)
-    row.operator("spaceship.randomize", text="Randomize", icon='IMAGE_REFRESH')
+    row.operator("spaceship.randomize", text="Randomize",
+                 icon=icon('RNDCURVE', 'FILE_REFRESH'))
     row = col.row(align=True)
-    row.operator("spaceship.apply", text="Apply", icon='CHECKMARK')
-    row.operator("spaceship.delete", text="Delete", icon='TRASH')
+    row.operator("spaceship.apply", text="Apply", icon=icon('CHECKMARK'))
+    row.operator("spaceship.delete", text="Delete", icon=icon('TRASH'))
     row = col.row(align=True)
-    row.operator("spaceship.export_glb", text="Export GLB", icon='EXPORT')
+    row.operator("spaceship.export_glb", text="Export GLB", icon=icon('EXPORT'))
 
 
 def _section(layout, params, title, items):
@@ -35,15 +70,15 @@ def _section(layout, params, title, items):
 def _toggle(layout, params, prop, text):
     row = layout.row()
     value = bool(getattr(params, prop))
-    row.prop(params, prop, text=text, icon='TRIA_DOWN' if value else 'TRIA_RIGHT',
-             emboss=False)
+    arrow = 'TRIA_DOWN' if value else 'TRIA_RIGHT'
+    row.prop(params, prop, text=text, icon=icon(arrow), emboss=False)
     return value
 
 
 def draw_body(layout, context):
     p = _params(context)
     if p is None:
-        layout.label(text="Spaceship properties are missing", icon='ERROR')
+        layout.label(text="Spaceship properties are missing", icon=icon('ERROR'))
         return
 
     _buttons(layout, context)
@@ -67,6 +102,17 @@ def draw_body(layout, context):
     _section(layout, p, *SECTIONS[12])         # animation
 
 
+def _safe_draw(panel, context):
+    """Draw the body; a failure inside draw() must never leave a dead panel."""
+    try:
+        draw_body(panel.layout, context)
+    except Exception as exc:  # pragma: no cover - defensive, version differences
+        col = panel.layout.column()
+        col.label(text="Spaceship panel error", icon=icon('ERROR'))
+        for line in str(exc).splitlines()[:4]:
+            col.label(text=line[:80])
+
+
 class SPACESHIP_PT_view3d(bpy.types.Panel):
     bl_idname = "SPACESHIP_PT_view3d"
     bl_label = "Spaceship Generator"
@@ -75,7 +121,7 @@ class SPACESHIP_PT_view3d(bpy.types.Panel):
     bl_category = "Spaceship"
 
     def draw(self, context):
-        draw_body(self.layout, context)
+        _safe_draw(self, context)
 
 
 class SPACESHIP_PT_object(bpy.types.Panel):
@@ -87,7 +133,7 @@ class SPACESHIP_PT_object(bpy.types.Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
-        draw_body(self.layout, context)
+        _safe_draw(self, context)
 
 
 class SPACESHIP_PT_modifier(bpy.types.Panel):
@@ -98,7 +144,7 @@ class SPACESHIP_PT_modifier(bpy.types.Panel):
     bl_context = "modifier"
 
     def draw(self, context):
-        draw_body(self.layout, context)
+        _safe_draw(self, context)
 
 
 CLASSES = (

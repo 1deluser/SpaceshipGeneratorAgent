@@ -225,6 +225,42 @@ def _remove_previous():
             bpy.data.meshes.remove(me)
 
 
+def action_fcurves(act):
+    """All F-Curves of an action on any Blender version.
+
+    Blender 4.4 introduced slotted actions and 5.0 removed the flat
+    ``Action.fcurves`` collection, so the curves now live in
+    ``action.layers[*].strips[*].channelbags[*].fcurves``.  Older releases keep
+    using the flat collection.
+    """
+    flat = getattr(act, "fcurves", None)
+    if flat is not None:
+        try:
+            return list(flat)
+        except Exception:
+            pass
+    curves = []
+    for layer in getattr(act, "layers", None) or []:
+        for strip in getattr(layer, "strips", None) or []:
+            for bag in getattr(strip, "channelbags", None) or []:
+                try:
+                    curves.extend(bag.fcurves)
+                except Exception:
+                    continue
+    return curves
+
+
+def _make_cyclic(act):
+    """Loop every F-Curve of *act* (used for the flame pulse)."""
+    for fc in action_fcurves(act):
+        try:
+            if any(m.type == 'CYCLES' for m in fc.modifiers):
+                continue
+            fc.modifiers.new('CYCLES')
+        except Exception:
+            continue
+
+
 def animate(ship, flame_objs, p):
     scn = bpy.context.scene
     scn.frame_start = 1
@@ -243,9 +279,7 @@ def animate(ship, flame_objs, p):
         act = ob.animation_data.action if ob.animation_data else None
         if act:
             act.name = "FlamePulse_%02d" % i
-            for fc in act.fcurves:
-                if not any(m.type == 'CYCLES' for m in fc.modifiers):
-                    fc.modifiers.new('CYCLES')
+            _make_cyclic(act)
     # glow pulse on the thrust material
     mat = bpy.data.materials.get(materials.MATERIAL_NAMES[5])
     if mat and mat.node_tree:

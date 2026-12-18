@@ -1,6 +1,6 @@
 # Spaceship Generator — Blender addon
 
-Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5).
+Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5 / 5.0).
 Egy kattintásra felépül egy letisztult, aerodinamikus hajó: törzs, szárnyak,
 hajtóművek, panelek, csövek, greeble-ök, pilótafülke, festés és animált lángok.
 Minden paraméter csúszkával állítható, a generálás determinisztikus (mag-alapú).
@@ -156,7 +156,29 @@ ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
 
 ---
 
-## Ismert korlátok (v1.0)
+## Változások
+
+### v1.2.0 — Blender 5.0 kompatibilitás
+
+- A panel `IMAGE_REFRESH` ikonja nem létezik a Blender 5.0-ban (a `draw()` ilyenkor
+  `TypeError`-ral elszállt). Helyette verziófüggetlen ikonválasztó segédfüggvény
+  (`icon()`): ha egy ikon hiányzik, automatikusan tartalék ikonra vagy `NONE`-ra esik vissza.
+- A Blender 5.0 **eltávolította az `Action.fcurves` gyűjteményt** (slotted actions,
+  4.4-től). A láng-animáció ciklusolása mostantól `action.layers ▸ strips ▸ channelbags ▸ fcurves`
+  útvonalon is működik, a régi API-t megtartva (4.2–5.0 ugyanaz a kód).
+- A panelek `draw()`-ja védőhálót kapott: hiba esetén a panel hibaüzenetet ír ki a
+  néma összeomlás helyett.
+- A **Generate** hibája már nem ömlik a felhasználóra tracebackként: a konzolra
+  kiíródik a részletes hiba, a státuszsávban magyar üzenet jelenik meg.
+- Verzió: 1.2.0 (a korábbi zip `bl_info`-ban még 1.0.0-t írt).
+
+### v1.1.0
+
+- Panel-feliratok, előnézeti renderelések, csomagolás, 5.0 előtti utolsó kiadás.
+
+---
+
+## Ismert korlátok
 
 - A törzs nem szerkeszthető Edit Mode-ban úgy, mint a videóban: a generátor
   minden alkalommal újraépíti. Ha kézi módosítást akarsz, nyomd meg az
