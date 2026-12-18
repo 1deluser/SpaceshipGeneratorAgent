@@ -169,6 +169,8 @@ számát is skálázza). Egy generálás tipikusan 0,15–0,3 másodperc.
 
 ### v1.6.0 „Overhaul 3” — felületi nyelv: övgyűrűk, keretezett panelek, klaszterek
 
+![Overhaul 3](previews/v160_overhaul3.png)
+
 - **Strukturális övgyűrűk (`Trim Bands`).** A törzs mostantól 3–5 vastag,
   letört élű szerkezeti övet kap (a modulhatárokon és fix állomásokon). Minden öv
   három külön csíkra bontva épül (emelkedő letörés, korona, lefutó letörés), ezért
