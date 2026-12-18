@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+
+# local render/QA output
+preview*.png
+prev_*.png
+test_shot.png
+shots/
