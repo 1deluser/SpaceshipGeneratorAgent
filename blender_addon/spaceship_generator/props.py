@@ -20,6 +20,11 @@ MODEL_ITEMS = [
     ('M6', "Model 7", "Hármas fúvóka, hátúszókkal"),
     ('M7', "Model 8", "Páncélozott köpeny, hatszög-panelekkel"),
 ]
+PANEL_STYLES = [
+    ('FRAME', "Framed inset", "Süllyesztett panel emelt kerettel (lemezhatás)"),
+    ('RAISED', "Raised plate", "Kiemelkedő lemez"),
+    ('MIXED', "Mixed", "Vegyes: keretezett és kiemelkedő panelek"),
+]
 HULL_SHAPES = [
     ('NEEDLE', "Needle", "Hosszú, tűhegyes orr, keskeny törzs"),
     ('DART', "Dart", "Széles farok, hegyes orr"),
@@ -220,12 +225,15 @@ SPECS = {
     'panels_amount': ('float', 2.0, dict(description="Panelok mennyisége")),
     'panels_scale': ('float', 1.0, dict(description="Panelok mérete")),
     'panels_random': ('float', 0.4, dict(description="Panelok véletlenszerűsége")),
+    'panel_style': ('enum', 'MIXED', dict(items=PANEL_STYLES, description="Panelstílus")),
     'pipes_length': ('float', 0.7, dict(description="Csövek hossza")),
     'pipes_radius': ('float', 0.8, dict(description="Csövek vastagsága")),
     'pipes_amount': ('float', 1.0, dict(description="Csövek száma")),
     'greeble_amount': ('float', 1.8, dict(description="Greeble-ök mennyisége")),
+    'greeble_cluster': ('float', 0.7, dict(description="Greeble-ök klaszterezése (0 = egyenletes, 1 = csoportos)")),
     'greeble_scale': ('float', 1.0, dict(description="Greeble-ök mérete")),
     'canopy_scale': ('float', 1.0, dict(description="Pilótafülke mérete")),
+    'trim_bands': ('float', 1.0, dict(description="Strukturális övgyűrűk erőssége (0 = nincs)")),
 
     # --- placement (minden alkatrész mozgatható) ---------------------------
     'ship_offset_x': ('float', 0.0, dict(description="Az egész hajó eltolása oldalra (X)")),
@@ -330,6 +338,7 @@ SECTIONS = [
         ('panels_amount', "Amount"),
         ('panels_scale', "Scale"),
         ('panels_random', "Randomness"),
+        ('panel_style', ""),
         ('panel_lift', "Protrusion"),
     ]),
     ("8  Pipes", [
@@ -344,6 +353,8 @@ SECTIONS = [
         ('greeble_amount', "Amount"),
         ('greeble_scale', "Scale"),
         ('greeble_lift', "Protrusion"),
+        ('greeble_cluster', "Clustering"),
+        ('trim_bands', "Trim Bands"),
         ('disable_details', "Disable All Details"),
         ('canopy_scale', "Canopy"),
     ]),
