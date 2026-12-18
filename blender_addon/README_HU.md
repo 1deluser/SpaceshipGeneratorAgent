@@ -159,6 +159,50 @@ ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
 
 ## Változások
 
+### v1.4.0 — szimmetria, szabad értékek, hajótest-variációk, ablakok, fegyverek
+
+- **Szimmetria-javítás (a legfontosabb).** Eddig a részletek véletlen helyre, kis
+  példányban kerültek, ezért gyakran csak az egyik oldalon látszottak. Most minden
+  felületi elem (panelek, dudorok, csövek, greeble-ök, szellőzők, ablakok, fegyverek,
+  radiátorok, RCS, antennák, oldalgondolák, konténerek), valamint a **szárnyak és a
+  hajtóművek** is egzaktul tükrözve épülnek (X-tükör, helyes normálokkal). Mérve:
+  a részlet-geometria **95–100%-a** pontos tükörpár minden szárnyelrendezésnél.
+  A `Details → Symmetry → Mirror Details` kapcsolóval kikapcsolható (ekkor szándékosan
+  aszimmetrikus hajót kapsz).
+- **Nincs több hard limit.** Minden csúszkáról lekerült a `min`/`max`: bármilyen
+  értéket beírhatsz (a generátor belül védi magát a nullával/osztással szemben).
+- **Hajótest-formák** (`Base Hull → Shape`): Needle, Dart, Brick, Pod, Bulb, Slug,
+  Cigar — teljesen más orr/farok/törzs-profil.
+- **Moduláris törzs**: `Modules` (0–9+) a törzset különálló gyűrűkre/modulokra tagolja,
+  `Seam Depth` a vállak mélysége, `Module Variance` a modulok méret-szórása.
+  `Swell` / `Waist` a törzs közepének dudorítása vagy derekazása.
+- **Facetált törzs** (`Facets`): 0 = sima, 6–16 = szögletes, hard-surface lapok —
+  ez adja a „valódi 3D concept art” élt.
+- **Panelvonalak** (`Panel Lines`): bevésett lemezhézagok hossz- és keresztirányban.
+- **Oldalgondolák, konténerek, tartószerkezet**: `Outriggers` (tartókon kinyúló
+  hajtómű-/tehergondolák), `Cargo Blocks` (bordázott konténerek), `Truss`
+  (exponált rácsos szerkezet a faroknál).
+- **Ablakok**: `Windows` darabszám, `Window Style` (Deck strip / Round / Rectangular /
+  Porthole), méret és hosszanti szórás — a törzs oldalán, tükrözve, a gondolákon is.
+- **Pilótafülke**: 3 forma (Bubble / Slit / Bridge) és **több példány** is
+  (`Canopies`), így kaphatsz híd + megfigyelő ablak kombinációt.
+- **Csövek és szellőzők**: `Pipe Style` = Tubes / **Exhaust** (vastag, a farok mögé
+  kilógó, fúvóka-peremes kipufogók) / **Vents** (lamellás szellőzőrácsok) / Mixed;
+  `Pipe Protrude` (kiülés) és `Pipe Wander` (kanyargás). Külön `Vents` darabszám.
+- **Fegyverek** — bárhová szerelhetők: 5 típus (gépágyú, torony, rakétakonténer,
+  railgun, pontvédelem) × 5 elhelyezés (oldal, hát, has, orr, bárhol) + döntés és
+  hosszirányú eltolás csúszka.
+- **Szárnyformák**: Delta, Swept, Straight, Elliptical, Forward swept, Scythe.
+- **Szárnyelrendezés** (`Wing Layout`):
+  - `Pairs` — hagyományos, tükrözött párok,
+  - `Fish` — hát-, has-, farok- és mellúszók, **páratlan darabszámmal is**
+    (`Fish Fins`), halhoz hasonló elrendezés,
+  - `Radial` — sugaras, tetszőleges (páratlan) úszószámmal a törzs körül.
+- **Hajtóművek**: új **Warp ring** család (nagy gyűrű vékony küllőkkel), és a
+  modellek száma 4 → **6** (M0–M5; M5 = ikerfúvóka, M6 = gyűrűs hosszú nyak).
+- **Extrák** (valós űrhajó-anatómia alapján): `Radiators` (vékony hőleadó lapok),
+  `RCS` manőverfúvóka-kötegek, `Light Strips` (világító csíkok az éleken).
+
 ### v1.3.0 — élő frissítés, pozíciók, halott csúszkák javítása
 
 - **Live Update** (a Main Shape szekció tetején, alapból be): a csúszkák mozgatására a

@@ -59,6 +59,26 @@ class MeshBuilder:
             faces.append((c, i, j) if not flip else (c, j, i))
         return self.add(verts, faces, mat=mat, smooth=smooth)
 
+    def mirror_from(self, vstart, fstart):
+        """Duplicate the geometry added since (vstart, fstart), mirrored on X.
+
+        Exact mirroring keeps the winding order correct (faces reversed), so
+        normals stay outward on the copied side.
+        """
+        off = len(self.verts)
+        if off <= vstart:
+            return 0
+        for i in range(vstart, off):
+            x, y, z = self.verts[i]
+            self.verts.append((-x, y, z))
+        delta = off - vstart
+        for k in range(fstart, len(self.faces)):
+            f = self.faces[k]
+            self.faces.append(tuple(i + delta for i in reversed(f)))
+            self.mats.append(self.mats[k])
+            self.smooth.append(self.smooth[k])
+        return delta
+
     def bounding_box(self):
         if not self.verts:
             return (0, 0, 0), (0, 0, 0)

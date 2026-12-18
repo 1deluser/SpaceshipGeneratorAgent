@@ -4,6 +4,8 @@ import bpy
 
 from .props import SECTIONS
 
+SECTION_MAP = dict(SECTIONS)
+
 
 _ICON_SET = None
 
@@ -58,6 +60,12 @@ def _buttons(layout, context):
     row.operator("spaceship.export_glb", text="Export GLB", icon=icon('EXPORT'))
 
 
+def _by_name(layout, params, name):
+    items = SECTION_MAP.get(name)
+    if items:
+        _section(layout, params, name, items)
+
+
 def _section(layout, params, title, items):
     box = layout.box()
     box.label(text=title)
@@ -86,10 +94,13 @@ def draw_body(layout, context):
 
     _section(layout, p, *SECTIONS[0])          # main shape
     if _toggle(layout, p, "show_advanced", "Base Hull"):
-        _section(layout, p, *SECTIONS[1])
+        _by_name(layout, p, "Base Hull")
+        _by_name(layout, p, "15  Hull Modules")
+        _by_name(layout, p, "16  Outriggers & Cargo")
     _section(layout, p, *SECTIONS[2])          # main engine
     _section(layout, p, *SECTIONS[3])          # secondary engines
     _section(layout, p, *SECTIONS[4])          # big wings
+    _by_name(layout, p, "20  Wing Shape")
     _section(layout, p, *SECTIONS[5])          # small wings
 
     if _toggle(layout, p, "show_position", "Position & Offsets"):
@@ -97,8 +108,14 @@ def draw_body(layout, context):
         _section(layout, p, *SECTIONS[14])     # every part
 
     if _toggle(layout, p, "show_details", "Details & Greebles"):
-        for idx in (6, 7, 8, 9):
-            _section(layout, p, *SECTIONS[idx])
+        _section(layout, p, *SECTIONS[6])      # booleans
+        _section(layout, p, *SECTIONS[7])      # panels
+        _section(layout, p, *SECTIONS[8])      # pipes
+        _by_name(layout, p, "19  Vents, Radiators, RCS")
+        _section(layout, p, *SECTIONS[9])      # greebles
+        _by_name(layout, p, "17  Windows & Canopy")
+        _by_name(layout, p, "18  Weapons")
+        _by_name(layout, p, "21  Symmetry")
 
     if _toggle(layout, p, "show_paint", "Paint & Name"):
         _section(layout, p, *SECTIONS[10])

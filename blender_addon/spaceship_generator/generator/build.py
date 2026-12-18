@@ -6,7 +6,7 @@ import bmesh
 import bpy
 
 from ..props import model_index, type_index
-from . import details, engines, materials, wings
+from . import details, engines, materials, parts, wings
 from .hull import (Hull, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW, MAT_MAIN,
                    MAT_PAINT)
 from .mesh import MeshBuilder, add, mul, sub, normalize
@@ -41,6 +41,15 @@ def engine_units(count, spread):
 def mark(mb):
     """Vertex index before a part is added, so the part can be moved later."""
     return len(mb.verts)
+
+
+def mirror_block(mb, v0, f0):
+    """Exact X mirror of everything added since (v0, f0)."""
+    return mb.mirror_from(v0, f0)
+
+
+def mark_pair(mb):
+    return (len(mb.verts), len(mb.faces))
 
 
 def shift(mb, start, dx=0.0, dy=0.0, dz=0.0):
@@ -84,6 +93,7 @@ def build_geometry(p):
     mb = MeshBuilder()
     hull = Hull(p, q)
     hull.build(mb)
+    hull_verts = len(mb.verts)          # everything after this is an add-on part
     rng = Rng(int(p.seed) * 31 + 7)
 
     L = hull.L
@@ -91,23 +101,61 @@ def build_geometry(p):
     HH = hull.HH
 
     # -------------------------------------------------------------- wings --
+    shape = str(getattr(p, 'wing_shape', 'SWEPT'))
+    layout = str(getattr(p, 'wing_layout', 'PAIRS')).upper()
+    prof = wings.shape_profile(shape)
+
+    def _wing(span, chord, roll, y, z, seed_off, paint=0.62, **extra):
+        wings.add_wing(mb, span, chord, root_inset=HW * 0.42, attach_y=y,
+                       attach_z=z, roll=roll, paint_from=paint,
+                       seed=int(p.seed) + seed_off, **dict(prof, **extra))
+
     if p.big_wings:
         span = L * 0.36 * float(p.big_wing_scale)
         chord = L * 0.24 * float(p.big_wing_scale)
         part = mark(mb)
-        for roll in wing_rolls(int(p.big_wing_amount), float(p.big_wing_angle), bool(p.wing_x_shape)):
-            wings.add_wing(
-                mb, span, chord,
-                root_inset=HW * 0.42,
-                attach_y=-L * 0.04,
-                attach_z=hull.center_z(0.53) - HH * 0.12,
-                roll=roll,
-                paint_from=0.62,
-                sweep=34.0 + float(p.big_wing_angle) * 0.15,
-                thickness=0.11,
-                chord_ratio=0.40,
-                seed=int(p.seed) + int(roll * 1000),
-            )
+        az = hull.center_z(0.53) - HH * 0.12
+        ay = -L * 0.04
+        if layout == 'RADIAL':
+            n = max(3, min(24, int(getattr(p, 'radial_wing_count', 6))))
+            base = math.radians(float(p.big_wing_angle))
+            for k in range(n):
+                ang = base + k * (2.0 * math.pi / n)
+                wv0, wf0 = mark_pair(mb)
+                _wing(span * 0.82, chord * 0.82, ang, ay, az, k)
+                details.mirror_end(mb, (wv0, wf0), p, hull)
+        elif layout == 'FISH':
+            # pectoral pair: ordinary wings that can be canted up or down
+            pv0, pf0 = mark_pair(mb)
+            for k in range(max(0, int(p.big_wing_amount))):
+                _wing(span * 0.9, chord * 0.9,
+                      -math.radians(float(p.big_wing_angle) + k * 12.0), ay, az, k)
+            mirror_block(mb, pv0, pf0)
+            # dorsal / ventral / tail fins, odd counts allowed
+            nfin = max(1, min(12, int(getattr(p, 'fin_count', 2))))
+            for k in range(nfin):
+                f = (k + 0.5) / nfin
+                t = 0.30 + 0.62 * f
+                up = (k % 2 == 0)
+                cant = math.radians(10.0 + 8.0 * math.sin(k * 1.7))
+                ang = (-math.pi * 0.5 + cant) if up else (math.pi * 0.5 - cant)
+                z = hull.center_z(t) + (HH * 0.25 if up else -HH * 0.25)
+                tall = 0.28 + 0.30 * math.sin(math.pi * f)
+                fv0, ff0 = mark_pair(mb)
+                _wing(span * tall, chord * (0.55 + 0.45 * tall), ang,
+                      -L * 0.45 + t * L, z, 300 + k, paint=0.58)
+                details.mirror_end(mb, (fv0, ff0), p, hull)
+            # big caudal fin at the very tail
+            _wing(span * 0.42, chord * 0.5, -math.pi * 0.5 + math.radians(8),
+                  -L * 0.46, hull.center_z(0.97), 999, paint=0.55)
+        else:  # PAIRS: one side only, then an exact mirror
+            v0, f0 = mark_pair(mb)
+            base_deg = float(p.big_wing_angle)
+            step = 40.0 if bool(p.wing_x_shape) else 12.0
+            for k in range(max(0, int(p.big_wing_amount))):
+                deg = base_deg + k * step
+                _wing(span, chord, -math.radians(deg), ay, az, k)
+            mirror_block(mb, v0, f0)
         shift(mb, part, p.big_wing_offset_x, p.big_wing_offset_y, p.big_wing_offset_z)
 
     # tail fins
@@ -116,19 +164,19 @@ def build_geometry(p):
     fin_span = L * 0.135 * (0.75 + 0.35 * float(p.small_wing_scale)) * fin_scale
     fin_chord = L * 0.115 * (0.75 + 0.35 * float(p.small_wing_scale)) * fin_scale
     cant = math.radians(20.0)
-    for sgn in (-1.0, 1.0):
+    if layout != 'FISH':
+        fv0, ff0 = mark_pair(mb)
         wings.add_wing(
             mb, fin_span, fin_chord,
             root_inset=HW * 0.28,
             attach_y=-L * 0.30,
             attach_z=hull.center_z(0.78) + HH * 0.32,
-            roll=-math.pi * 0.5 + sgn * cant,
+            roll=-math.pi * 0.5 + cant,
             paint_from=0.55,
-            sweep=48.0,
-            thickness=0.09,
-            chord_ratio=0.34,
             seed=int(p.seed) + 77,
+            **dict(prof, sweep=48.0, chord_ratio=0.34, thickness=0.09),
         )
+        mirror_block(mb, fv0, ff0)
     shift(mb, part, 0.0, p.fin_offset_y, p.fin_offset_z)
 
     # small wings
@@ -136,19 +184,21 @@ def build_geometry(p):
         span = L * 0.16 * float(p.small_wing_scale)
         chord = L * 0.12 * float(p.small_wing_scale)
         part = mark(mb)
-        for roll in wing_rolls(int(p.small_wing_amount), float(p.small_wing_angle), bool(p.wing_x_shape)):
+        sv0, sf0 = mark_pair(mb)
+        sstep = 40.0 if bool(p.wing_x_shape) else 16.0
+        for k in range(max(0, int(p.small_wing_amount))):
+            deg = float(p.small_wing_angle) + k * sstep
             wings.add_wing(
                 mb, span, chord,
                 root_inset=HW * 0.30,
                 attach_y=L * 0.17,
                 attach_z=hull.center_z(0.34) - HH * 0.12,
-                roll=roll,
+                roll=-math.radians(deg) if not bool(p.wing_x_shape) else -math.radians(deg),
                 paint_from=0.6,
-                sweep=40.0,
-                thickness=0.10,
-                chord_ratio=0.38,
-                seed=int(p.seed) + 211,
+                seed=int(p.seed) + 211 + k,
+                **dict(prof, sweep=40.0, chord_ratio=0.38, thickness=0.10),
             )
+        mirror_block(mb, sv0, sf0)
         shift(mb, part, p.small_wing_offset_x, p.small_wing_offset_y,
               p.small_wing_offset_z)
 
@@ -160,11 +210,26 @@ def build_geometry(p):
     base_y = -L * 0.5 - e_len * 0.46 + float(p.engine_offset_y)
     base_z = hull.center_z(0.98) - HH * 0.16 + float(p.engine_offset_z)
     spread = HW * 0.60 * float(p.engine_spread)
-    for i, x in enumerate(engine_units(int(p.engine_count), spread)):
+    # build the right-hand engines once, then mirror: identical hardware both sides
+    ev0, ef0 = mark_pair(mb)
+    units = engine_units(int(p.engine_count), spread)
+    built = []
+    for i, x in enumerate(units):
+        if x < -1e-6:
+            continue
         center = (x + float(p.engine_offset_x), base_y, base_z)
         rear = engines.build_engine(mb, type_index(p.engine_type), model_index(p.engine_model),
                                     center, e_len, e_rad, rng)
-        flames.append((rear, e_rad * 0.56))
+        built.append((x, rear))
+    if built and max(abs(b[0]) for b in built) > HW * 0.02:
+        mirror_block(mb, ev0, ef0)
+        for x, rear in built:
+            flames.append((rear, e_rad * 0.56))
+            if abs(x) > HW * 0.02:
+                flames.append(((-rear[0], rear[1], rear[2]), e_rad * 0.56))
+    else:
+        for x, rear in built:
+            flames.append((rear, e_rad * 0.56))
 
     pair_count = int(p.secondary_count)
     if pair_count > 0:
@@ -177,14 +242,22 @@ def build_geometry(p):
             x = HW * 0.94 * float(p.secondary_spread) + s_rad * 0.55   # mirror this, not the offset
             z = -HH * 0.10 + s_off_z
             y = L * 0.05 - i * s_len * 1.25 + float(p.secondary_offset_y)
-            for sgn in (1.0, -1.0):
-                center = (sgn * x + s_off_x, y, z)
-                rear = engines.build_engine(mb, type_index(p.secondary_type),
-                                            model_index(p.secondary_model),
-                                            center, s_len, s_rad, rng)
-                flames.append((rear, s_rad * 0.62))
+            sv0, sf0 = mark_pair(mb)
+            center = (x + s_off_x, y, z)
+            rear = engines.build_engine(mb, type_index(p.secondary_type),
+                                        model_index(p.secondary_model),
+                                        center, s_len, s_rad, rng)
+            mirror_block(mb, sv0, sf0)
+            flames.append((rear, s_rad * 0.62))
+            flames.append(((-rear[0], rear[1], rear[2]), s_rad * 0.62))
 
     # ------------------------------------------------------------ details --
+    parts.add_outriggers(mb, hull, p, rng)
+    parts.add_cargo(mb, hull, p, rng)
+    parts.add_truss(mb, hull, p, rng)
+    parts.add_radiators(mb, hull, p, rng)
+    parts.add_rcs(mb, hull, p, rng)
+
     part = mark(mb)
     details.add_canopy(mb, hull, p, rng)
     shift(mb, part, 0.0, getattr(p, 'canopy_offset_y', 0.0),
@@ -197,12 +270,17 @@ def build_geometry(p):
         details.add_greebles(mb, hull, p, rng)
         details.add_panels(mb, hull, p, rng)
         details.add_antennas(mb, hull, p, rng, 1 if q != 'low' else 0)
+        details.add_vents(mb, hull, p, rng)
+        details.add_windows(mb, hull, p, rng)
+        details.add_light_strips(mb, hull, p, rng)
+        parts.add_pod_windows(mb, hull, p, rng)
+    parts.add_weapons(mb, hull, p, rng)
     if bool_on:
         n = int(float(p.bool_amount) * 14)
         details.add_bumps(mb, hull, p, rng, n, bump=True)
         details.add_bumps(mb, hull, p, rng, int(n * 0.7), bump=False)
 
-    return {'mesh': mb, 'hull': hull, 'flames': flames}
+    return {'mesh': mb, 'hull': hull, 'flames': flames, 'hull_verts': hull_verts}
 
 
 # --------------------------------------------------------------- bpy objects --
@@ -231,9 +309,15 @@ def _mesh_object(name, mb, mats, coll):
         for i, poly in enumerate(me.polygons):
             poly.material_index = min(mb.mats[i], len(mats) - 1)
             poly.use_smooth = mb.smooth[i]
-    else:  # validate() dropped some faces; fall back to smooth everything
-        for poly in me.polygons:
-            poly.use_smooth = True
+    else:
+        # validate() dropped a few degenerate faces; assign what still lines up
+        n = min(len(me.polygons), len(mb.mats))
+        for i in range(n):
+            poly = me.polygons[i]
+            poly.material_index = min(mb.mats[i], len(mats) - 1)
+            poly.use_smooth = mb.smooth[i]
+        for i in range(n, len(me.polygons)):
+            me.polygons[i].use_smooth = True
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)

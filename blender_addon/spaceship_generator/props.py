@@ -8,12 +8,68 @@ ENGINE_TYPES = [
     ('LINEAR', "Linear", "Klasszikus szívócsatornás hajtómű"),
     ('ION', "Ion ring", "Ion gyűrűs hajtómű, fénygyűrűvel"),
     ('CLUSTER', "Vector cluster", "Három fúvókás vektoros köteg"),
+    ('RING', "Warp ring", "Nagy gyűrű, vékony tartókon"),
 ]
 MODEL_ITEMS = [
-    ('M0', "Model 1", "Első modell"),
-    ('M1', "Model 2", "Második modell"),
-    ('M2', "Model 3", "Harmadik modell"),
-    ('M3', "Model 4", "Negyedik modell"),
+    ('M0', "Model 1", "Alap: rövid fúvóka"),
+    ('M1', "Model 2", "Hosszú, háromgyűrűs"),
+    ('M2', "Model 3", "Széles, bandázs nélküli"),
+    ('M3', "Model 4", "Bordázott, külső merevítőkkel"),
+    ('M4', "Model 5", "Ikerfúvókás, rövid"),
+    ('M5', "Model 6", "Gyűrűs, hosszú nyakú"),
+]
+HULL_SHAPES = [
+    ('NEEDLE', "Needle", "Hosszú, tűhegyes orr, keskeny törzs"),
+    ('DART', "Dart", "Széles farok, hegyes orr"),
+    ('BRICK', "Brick", "Szögletes, téglatest-szerű teherhajó"),
+    ('POD', "Pod", "Rövid, vaskos, tompa orrú"),
+    ('BULB', "Bulb", "Gömbölyű, kidudorodó középső rész"),
+    ('SLUG', "Slug", "Hengeres, lekerekített végű"),
+    ('CIGAR', "Cigar", "Egyenletes, szivar alakú"),
+]
+WINDOW_STYLES = [
+    ('STRIP', "Deck strip", "Hosszú, keskeny ablakcsík"),
+    ('ROUND', "Round", "Kerek ablakok sora"),
+    ('SQUARE', "Rectangular", "Szögletes ablakok"),
+    ('PORTHOLE', "Porthole", "Kis kerek, keretezett ablakok"),
+]
+CANOPY_SHAPES = [
+    ('BUBBLE', "Bubble", "Klasszikus buborék pilótafülke"),
+    ('SLIT', "Slit", "Keskeny, haránt irányú rés-ablak"),
+    ('BRIDGE', "Bridge", "Szögletes, hajóhíd-szerű felépítmény"),
+]
+PIPE_STYLES = [
+    ('TUBES', "Tubes", "Vékony, kanyargó csövek a törzsön"),
+    ('EXHAUST', "Exhaust", "Vastag, kiálló kipufogó-csövek"),
+    ('GRILLES', "Vents", "Szellőzőrácsok / lamellák"),
+    ('MIXED', "Mixed", "Csövek, kipufogók és rácsok vegyesen"),
+]
+WEAPON_TYPES = [
+    ('CANNON', "Cannon", "Kétcsövű gépágyú"),
+    ('TURRET', "Turret", "Forgó torony, ikercsővel"),
+    ('MISSILE', "Missile pod", "Rakétakonténer csőköteggel"),
+    ('RAILGUN', "Railgun", "Hosszú, párhuzamos sínpár"),
+    ('PD', "Point defence", "Kis, gyors tüzelő pontvédelmi torony"),
+]
+WEAPON_PLACEMENT = [
+    ('SIDES', "Sides", "Oldalanként, tükrözve"),
+    ('TOP', "Top", "A hátgerincre"),
+    ('BOTTOM', "Belly", "A hasra"),
+    ('NOSE', "Nose", "Az orrba"),
+    ('ANYWHERE', "Anywhere", "Véletlen helyekre, tükrözve"),
+]
+WING_SHAPES = [
+    ('DELTA', "Delta", "Háromszög, nagy nyilazással"),
+    ('SWEPT', "Swept", "Hátranyilazott, klasszikus"),
+    ('STRAIGHT', "Straight", "Egyenes, téglalap-szerű"),
+    ('ELLIPTICAL', "Elliptical", "Lekerekített, ívelt végű"),
+    ('FORWARD', "Forward swept", "Előrenyilazott"),
+    ('SCYTHE', "Scythe", "Sarló alakú, keskeny végű"),
+]
+WING_LAYOUTS = [
+    ('PAIRS', "Pairs", "Hagyományos, tükrözött szárnypárok"),
+    ('FISH', "Fish", "Hát-, has-, farok- és mellúszók (páratlan is)"),
+    ('RADIAL', "Radial", "Sugaras elrendezés a törzs körül"),
 ]
 QUALITY_ITEMS = [
     ('LOW', "Low", "Kevés poligon, gyors generálás"),
@@ -29,7 +85,7 @@ def type_index(value):
 
 def model_index(value):
     try:
-        return max(0, min(3, int(str(value)[1:])))
+        return max(0, min(len(MODEL_ITEMS) - 1, int(str(value)[1:])))
     except Exception:
         return 0
 
@@ -37,108 +93,155 @@ def model_index(value):
 # name: (kind, default, extra kwargs)
 SPECS = {
     # --- main shape / base hull -------------------------------------------
-    'seed': ('int', 7, dict(min=0, max=999999, description="Fő mag – ugyanaz a mag ugyanazt a hajót adja")),
+    'seed': ('int', 7, dict(description="Fő mag – ugyanaz a mag ugyanazt a hajót adja")),
     'quality': ('enum', 'MID', dict(items=QUALITY_ITEMS, description="Hálósűrűség")),
     'live_update': ('bool', True, dict(description="A csúszkák mozgatására azonnal újragenerál")),
-    'shape_amount': ('int', 1, dict(min=0, max=8, description="Hány kiegészítő hajótest-dudor kerüljön a törzsre")),
-    'shape_scale': ('float', 1.0, dict(min=0.2, max=3.0, description="A dudorok mérete")),
-    'shape_random': ('float', 0.4, dict(min=0.0, max=1.0, description="A dudorok véletlenszerűsége")),
-    'shape_offset': ('float', 0.1, dict(min=-1.0, max=1.0, description="A dudorok kiülésének iránya")),
-    'length': ('float', 13.0, dict(min=4.0, max=30.0, description="A hajó hossza méterben")),
-    'width': ('float', 3.0, dict(min=1.0, max=10.0, description="A törzs szélessége")),
-    'height': ('float', 2.05, dict(min=0.8, max=8.0, description="A törzs magassága")),
-    'roundness': ('float', 0.55, dict(min=0.0, max=1.0, description="Keresztmetszet gömbölyűsége")),
-    'nose_sharpness': ('float', 0.55, dict(min=0.0, max=1.0, description="Orr kihegyesedése")),
-    'tail_taper': ('float', 0.45, dict(min=0.0, max=0.9, description="Farok elvékonyodása")),
-    'spine_curve': ('float', 0.3, dict(min=-0.6, max=1.0, description="Gerinc íve")),
-    'belly_flat': ('float', 0.25, dict(min=0.0, max=1.0, description="Has lapítása")),
+    'shape_amount': ('int', 1, dict(description="Hány kiegészítő hajótest-dudor kerüljön a törzsre")),
+    'shape_scale': ('float', 1.0, dict(description="A dudorok mérete")),
+    'shape_random': ('float', 0.4, dict(description="A dudorok véletlenszerűsége")),
+    'shape_offset': ('float', 0.1, dict(description="A dudorok kiülésének iránya")),
+    'length': ('float', 13.0, dict(description="A hajó hossza méterben")),
+    'width': ('float', 3.0, dict(description="A törzs szélessége")),
+    'height': ('float', 2.05, dict(description="A törzs magassága")),
+    'roundness': ('float', 0.55, dict(description="Keresztmetszet gömbölyűsége")),
+    'nose_sharpness': ('float', 0.55, dict(description="Orr kihegyesedése")),
+    'tail_taper': ('float', 0.45, dict(description="Farok elvékonyodása")),
+    'spine_curve': ('float', 0.3, dict(description="Gerinc íve")),
+    'belly_flat': ('float', 0.25, dict(description="Has lapítása")),
+
+    # --- hull modules / shape archetypes -----------------------------------
+    'hull_facets': ('int', 0, dict(description="Szögletes keresztmetszet (0 = sima, 6..16 = hard-surface lapok)")),
+    'panel_lines': ('float', 1.0, dict(description="Lemezhézagok / panelvonalak sűrűsége (0 = nincs)")),
+    'hull_shape': ('enum', 'DART', dict(items=HULL_SHAPES, description="Hajótest alapforma")),
+    'hull_segments': ('int', 0, dict(description="Hány különálló modulra tagolódjon a törzs (0 = sima)")),
+    'segment_seam': ('float', 0.35, dict(description="A modulok közötti váll/illés mélysége")),
+    'segment_jitter': ('float', 0.55, dict(description="A modulok méretének véletlen szórása")),
+    'hull_swell': ('float', 0.0, dict(description="Extra dudor a törzs közepén (negatív = karcsúsít)")),
+    'hull_waist': ('float', 0.0, dict(description="Bevágás a törzs derekán")),
+    'outrigger_count': ('int', 0, dict(description="Oldalsó gondolák száma oldalanként")),
+    'outrigger_scale': ('float', 1.0, dict(description="Az oldalsó gondolák mérete")),
+    'outrigger_spread': ('float', 1.0, dict(description="Milyen messze álljanak ki a gondolák")),
+    'cargo_count': ('int', 0, dict(description="Konténerblokkok száma")),
+    'cargo_scale': ('float', 1.0, dict(description="A konténerek mérete")),
+    'truss_amount': ('float', 0.0, dict(description="Exponált tartószerkezet / ketrec mennyisége")),
+    'mirror_details': ('bool', True, dict(description="Minden részlet tükrözve, mindkét oldalra")),
+    # --- windows / canopy ---------------------------------------------------
+    'window_count': ('int', 12, dict(description="Ablakok száma (mindkét oldalon)")),
+    'window_scale': ('float', 1.0, dict(description="Ablakok mérete")),
+    'window_style': ('enum', 'STRIP', dict(items=WINDOW_STYLES, description="Ablakstílus")),
+    'window_spread': ('float', 1.0, dict(description="Milyen hosszan oszoljanak el az ablakok")),
+    'canopy_count': ('int', 1, dict(description="Pilótafülkék / hidak száma")),
+    'canopy_shape': ('enum', 'BUBBLE', dict(items=CANOPY_SHAPES, description="Pilótafülke formája")),
+    # --- pipes / vents ------------------------------------------------------
+    'pipe_style': ('enum', 'MIXED', dict(items=PIPE_STYLES, description="Cső- és szellőzőstílus")),
+    'pipe_protrude': ('float', 1.0, dict(description="Mennyire álljanak ki a csövek")),
+    'pipe_wander': ('float', 1.0, dict(description="Mennyire kanyarogjanak a csövek")),
+    'vent_count': ('int', 4, dict(description="Szellőzőrácsok száma")),
+    'vent_scale': ('float', 1.0, dict(description="Szellőzőrácsok mérete")),
+    # --- weapons ------------------------------------------------------------
+    'weapon_count': ('int', 2, dict(description="Fegyverek száma")),
+    'weapon_type': ('enum', 'CANNON', dict(items=WEAPON_TYPES, description="Fegyvertípus")),
+    'weapon_scale': ('float', 1.0, dict(description="Fegyverek mérete")),
+    'weapon_placement': ('enum', 'SIDES', dict(items=WEAPON_PLACEMENT, description="Fegyverek helye")),
+    'weapon_angle': ('float', 0.0, dict(description="Fegyverek dőlésszöge")),
+    'weapon_offset_y': ('float', 0.0, dict(description="Fegyverek eltolása hosszirányban")),
+    # --- wings --------------------------------------------------------------
+    'wing_shape': ('enum', 'SWEPT', dict(items=WING_SHAPES, description="Szárnyforma")),
+    'wing_layout': ('enum', 'PAIRS', dict(items=WING_LAYOUTS, description="Szárnyelrendezés")),
+    'radial_wing_count': ('int', 6, dict(description="Sugaras elrendezésnél az úszók száma (páratlan is lehet)")),
+    'fin_count': ('int', 2, dict(description="Halfarok-elrendezésnél a hát- és hasúszók száma")),
+    # --- extras -------------------------------------------------------------
+    'radiator_count': ('int', 0, dict(description="Radiátorlapok száma")),
+    'radiator_scale': ('float', 1.0, dict(description="Radiátorlapok mérete")),
+    'rcs_count': ('int', 4, dict(description="RCS manőverfúvóka-kötegek száma")),
+    'lightstrip_count': ('int', 2, dict(description="Világító csíkok száma oldalanként")),
 
     # --- main engines ------------------------------------------------------
     'engine_type': ('enum', 'LINEAR', dict(items=ENGINE_TYPES, description="Hajtómű család")),
     'engine_model': ('enum', 'M0', dict(items=MODEL_ITEMS, description="Hajtómű modell")),
-    'engine_count': ('int', 2, dict(min=1, max=4, description="Fő hajtóművek száma")),
-    'engine_scale': ('float', 1.0, dict(min=0.4, max=2.0, description="Hajtómű méret")),
-    'engine_spread': ('float', 1.0, dict(min=0.3, max=1.8, description="Hajtóművek széttartása")),
-    'engine_offset_x': ('float', 0.0, dict(min=-2.0, max=2.0, description="Eltolás oldalra")),
-    'engine_offset_y': ('float', 0.0, dict(min=-3.0, max=3.0, description="Eltolás hosszirányban")),
-    'engine_offset_z': ('float', 0.0, dict(min=-2.0, max=2.0, description="Eltolás függőlegesen")),
+    'engine_count': ('int', 2, dict(description="Fő hajtóművek száma")),
+    'engine_scale': ('float', 1.0, dict(description="Hajtómű méret")),
+    'engine_spread': ('float', 1.0, dict(description="Hajtóművek széttartása")),
+    'engine_offset_x': ('float', 0.0, dict(description="Eltolás oldalra")),
+    'engine_offset_y': ('float', 0.0, dict(description="Eltolás hosszirányban")),
+    'engine_offset_z': ('float', 0.0, dict(description="Eltolás függőlegesen")),
 
     # --- secondary engines -------------------------------------------------
-    'secondary_count': ('int', 1, dict(min=0, max=3, description="Segéd hajtómű párok száma (oldalanként)")),
+    'secondary_count': ('int', 1, dict(description="Segéd hajtómű párok száma (oldalanként)")),
     'secondary_type': ('enum', 'ION', dict(items=ENGINE_TYPES, description="Segéd hajtómű család")),
     'secondary_model': ('enum', 'M1', dict(items=MODEL_ITEMS, description="Segéd hajtómű modell")),
-    'secondary_scale': ('float', 0.8, dict(min=0.2, max=1.5, description="Segéd hajtómű méret")),
-    'secondary_spread': ('float', 1.0, dict(min=0.3, max=1.8, description="Segéd hajtóművek széttartása")),
-    'secondary_offset_y': ('float', 0.0, dict(min=-3.0, max=3.0, description="Segéd hajtómű eltolás")),
+    'secondary_scale': ('float', 0.8, dict(description="Segéd hajtómű méret")),
+    'secondary_spread': ('float', 1.0, dict(description="Segéd hajtóművek széttartása")),
+    'secondary_offset_y': ('float', 0.0, dict(description="Segéd hajtómű eltolás")),
 
     # --- big wings ---------------------------------------------------------
     'big_wings': ('bool', True, dict(description="Nagy szárnyak be/ki")),
-    'big_wing_amount': ('int', 1, dict(min=1, max=4, description="Szárnyak száma oldalanként")),
-    'big_wing_scale': ('float', 1.1, dict(min=0.4, max=2.0, description="Szárny méret")),
-    'big_wing_angle': ('float', 6.0, dict(min=-40.0, max=80.0, description="Szárny állásszöge")),
+    'big_wing_amount': ('int', 1, dict(description="Szárnyak száma oldalanként")),
+    'big_wing_scale': ('float', 1.1, dict(description="Szárny méret")),
+    'big_wing_angle': ('float', 6.0, dict(description="Szárny állásszöge")),
     'wing_x_shape': ('bool', False, dict(description="X-elrendezés (forgatott szárnyállás)")),
 
     # --- small wings -------------------------------------------------------
     'small_wings': ('bool', True, dict(description="Kis szárnyak be/ki")),
-    'small_wing_amount': ('int', 1, dict(min=1, max=4, description="Kis szárnyak száma oldalanként")),
-    'small_wing_scale': ('float', 1.0, dict(min=0.3, max=2.0, description="Kis szárny méret")),
-    'small_wing_angle': ('float', 14.0, dict(min=-30.0, max=80.0, description="Kis szárny állásszöge")),
+    'small_wing_amount': ('int', 1, dict(description="Kis szárnyak száma oldalanként")),
+    'small_wing_scale': ('float', 1.0, dict(description="Kis szárny méret")),
+    'small_wing_angle': ('float', 14.0, dict(description="Kis szárny állásszöge")),
 
     # --- details -----------------------------------------------------------
     'disable_details': ('bool', False, dict(description="Minden díszítőelem kikapcsolása (gyors előnézet)")),
     'disable_booleans': ('bool', False, dict(description="Minden dudor és mélyedés kikapcsolása")),
-    'bool_amount': ('float', 0.8, dict(min=0.0, max=3.0, description="Dudorok és mélyedések mennyisége")),
-    'bool_scale': ('float', 1.0, dict(min=0.3, max=3.0, description="Dudorok mérete")),
-    'bool_random': ('float', 0.5, dict(min=0.0, max=1.0, description="Dudorok véletlenszerűsége")),
-    'panels_amount': ('float', 0.7, dict(min=0.0, max=3.0, description="Panelok mennyisége")),
-    'panels_scale': ('float', 1.0, dict(min=0.2, max=2.0, description="Panelok mérete")),
-    'panels_random': ('float', 0.4, dict(min=0.0, max=1.0, description="Panelok véletlenszerűsége")),
-    'pipes_length': ('float', 0.7, dict(min=0.1, max=2.0, description="Csövek hossza")),
-    'pipes_radius': ('float', 0.8, dict(min=0.2, max=3.0, description="Csövek vastagsága")),
-    'pipes_amount': ('float', 1.0, dict(min=0.0, max=4.0, description="Csövek száma")),
-    'greeble_amount': ('float', 0.5, dict(min=0.0, max=3.0, description="Greeble-ök mennyisége")),
-    'greeble_scale': ('float', 1.0, dict(min=0.3, max=3.0, description="Greeble-ök mérete")),
-    'canopy_scale': ('float', 1.0, dict(min=0.5, max=1.6, description="Pilótafülke mérete")),
+    'bool_amount': ('float', 0.8, dict(description="Dudorok és mélyedések mennyisége")),
+    'bool_scale': ('float', 1.0, dict(description="Dudorok mérete")),
+    'bool_random': ('float', 0.5, dict(description="Dudorok véletlenszerűsége")),
+    'panels_amount': ('float', 0.7, dict(description="Panelok mennyisége")),
+    'panels_scale': ('float', 1.0, dict(description="Panelok mérete")),
+    'panels_random': ('float', 0.4, dict(description="Panelok véletlenszerűsége")),
+    'pipes_length': ('float', 0.7, dict(description="Csövek hossza")),
+    'pipes_radius': ('float', 0.8, dict(description="Csövek vastagsága")),
+    'pipes_amount': ('float', 1.0, dict(description="Csövek száma")),
+    'greeble_amount': ('float', 0.5, dict(description="Greeble-ök mennyisége")),
+    'greeble_scale': ('float', 1.0, dict(description="Greeble-ök mérete")),
+    'canopy_scale': ('float', 1.0, dict(description="Pilótafülke mérete")),
 
     # --- placement (minden alkatrész mozgatható) ---------------------------
-    'ship_offset_x': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása oldalra (X)")),
-    'ship_offset_y': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása előre/hátra (Y)")),
-    'ship_offset_z': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása fel/le (Z)")),
-    'ship_yaw': ('float', 0.0, dict(min=-180.0, max=180.0, description="Az egész hajó elforgatása függőleges tengely körül (fok)")),
+    'ship_offset_x': ('float', 0.0, dict(description="Az egész hajó eltolása oldalra (X)")),
+    'ship_offset_y': ('float', 0.0, dict(description="Az egész hajó eltolása előre/hátra (Y)")),
+    'ship_offset_z': ('float', 0.0, dict(description="Az egész hajó eltolása fel/le (Z)")),
+    'ship_yaw': ('float', 0.0, dict(description="Az egész hajó elforgatása függőleges tengely körül (fok)")),
 
-    'big_wing_offset_x': ('float', 0.0, dict(min=-8.0, max=8.0, description="Nagy szárnyak eltolása kifelé")),
-    'big_wing_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Nagy szárnyak eltolása előre/hátra")),
-    'big_wing_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Nagy szárnyak eltolása fel/le")),
+    'big_wing_offset_x': ('float', 0.0, dict(description="Nagy szárnyak eltolása kifelé")),
+    'big_wing_offset_y': ('float', 0.0, dict(description="Nagy szárnyak eltolása előre/hátra")),
+    'big_wing_offset_z': ('float', 0.0, dict(description="Nagy szárnyak eltolása fel/le")),
 
-    'small_wing_offset_x': ('float', 0.0, dict(min=-8.0, max=8.0, description="Kis szárnyak eltolása kifelé")),
-    'small_wing_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Kis szárnyak eltolása előre/hátra")),
-    'small_wing_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Kis szárnyak eltolása fel/le")),
+    'small_wing_offset_x': ('float', 0.0, dict(description="Kis szárnyak eltolása kifelé")),
+    'small_wing_offset_y': ('float', 0.0, dict(description="Kis szárnyak eltolása előre/hátra")),
+    'small_wing_offset_z': ('float', 0.0, dict(description="Kis szárnyak eltolása fel/le")),
 
-    'fin_scale': ('float', 1.0, dict(min=0.4, max=2.0, description="Vezérsíkok mérete")),
-    'fin_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Vezérsíkok eltolása előre/hátra")),
-    'fin_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Vezérsíkok eltolása fel/le")),
+    'fin_scale': ('float', 1.0, dict(description="Vezérsíkok mérete")),
+    'fin_offset_y': ('float', 0.0, dict(description="Vezérsíkok eltolása előre/hátra")),
+    'fin_offset_z': ('float', 0.0, dict(description="Vezérsíkok eltolása fel/le")),
 
-    'secondary_offset_x': ('float', 0.0, dict(min=-6.0, max=6.0, description="Segéd hajtóművek eltolása oldalra")),
-    'secondary_offset_z': ('float', 0.0, dict(min=-6.0, max=6.0, description="Segéd hajtóművek eltolása fel/le")),
+    'secondary_offset_x': ('float', 0.0, dict(description="Segéd hajtóművek eltolása oldalra")),
+    'secondary_offset_z': ('float', 0.0, dict(description="Segéd hajtóművek eltolása fel/le")),
 
-    'canopy_offset_y': ('float', 0.0, dict(min=-8.0, max=8.0, description="Pilótafülke eltolása előre/hátra")),
-    'canopy_offset_z': ('float', 0.0, dict(min=-4.0, max=4.0, description="Pilótafülke eltolása fel/le")),
+    'canopy_offset_y': ('float', 0.0, dict(description="Pilótafülke eltolása előre/hátra")),
+    'canopy_offset_z': ('float', 0.0, dict(description="Pilótafülke eltolása fel/le")),
 
     # --- paint -------------------------------------------------------------
     'main_color': ('color', (0.62, 0.64, 0.66), dict(description="Fő szín")),
     'paint_color': ('color', (0.13, 0.27, 0.36), dict(description="Festésminta színe")),
     'accent_color': ('color', (0.90, 0.45, 0.15), dict(description="Hajónév / kiegészítő szín")),
-    'metallic': ('float', 0.55, dict(min=0.0, max=1.0, description="Fémesség")),
-    'roughness': ('float', 0.42, dict(min=0.0, max=1.0, description="Érdesség")),
-    'top_gradient': ('float', 0.6, dict(min=0.0, max=1.0, description="Felülről lefelé színátmenet")),
-    'bump_strength': ('float', 0.12, dict(min=0.0, max=1.0, description="Felületi bump ereje")),
+    'metallic': ('float', 0.55, dict(description="Fémesség")),
+    'roughness': ('float', 0.42, dict(description="Érdesség")),
+    'top_gradient': ('float', 0.6, dict(description="Felülről lefelé színátmenet")),
+    'bump_strength': ('float', 0.12, dict(description="Felületi bump ereje")),
     'thrust_color': ('color', (0.32, 0.66, 1.0), dict(description="Hajtómű fény színe")),
 
     # --- name & animation --------------------------------------------------
     'ship_name': ('str', "Halcyon Osprey", dict(description="A hajó neve")),
     'animation': ('bool', True, dict(description="Hajtómű láng animáció ki/be")),
-    'animation_strength': ('float', 1.0, dict(min=0.0, max=3.0, description="Láng lüktetés ereje")),
-    'thrust_length': ('float', 1.0, dict(min=0.2, max=2.5, description="Láng hossza")),
+    'animation_strength': ('float', 1.0, dict(description="Láng lüktetés ereje")),
+    'thrust_length': ('float', 1.0, dict(description="Láng hossza")),
 }
 
 SECTIONS = [
@@ -237,6 +340,58 @@ SECTIONS = [
         ('ship_offset_y', "Ship Y"),
         ('ship_offset_z', "Ship Z"),
         ('ship_yaw', "Ship Yaw (deg)"),
+    ]),
+    ("15  Hull Modules", [
+        ('hull_facets', "Facets (0=smooth)"),
+        ('panel_lines', "Panel Lines"),
+        ('hull_shape', "Shape"),
+        ('hull_segments', "Modules"),
+        ('segment_seam', "Seam Depth"),
+        ('segment_jitter', "Module Variance"),
+        ('hull_swell', "Swell"),
+        ('hull_waist', "Waist"),
+    ]),
+    ("16  Outriggers & Cargo", [
+        ('outrigger_count', "Outriggers"),
+        ('outrigger_scale', "Outrigger Scale"),
+        ('outrigger_spread', "Outrigger Spread"),
+        ('cargo_count', "Cargo Blocks"),
+        ('cargo_scale', "Cargo Scale"),
+        ('truss_amount', "Truss"),
+    ]),
+    ("17  Windows & Canopy", [
+        ('window_count', "Windows"),
+        ('window_scale', "Window Scale"),
+        ('window_style', ""),
+        ('window_spread', "Window Spread"),
+        ('canopy_count', "Canopies"),
+        ('canopy_shape', ""),
+        ('canopy_scale', "Canopy Scale"),
+    ]),
+    ("18  Weapons", [
+        ('weapon_count', "Amount"),
+        ('weapon_type', ""),
+        ('weapon_scale', "Scale"),
+        ('weapon_placement', ""),
+        ('weapon_angle', "Tilt (deg)"),
+        ('weapon_offset_y', "Y Offset"),
+    ]),
+    ("19  Vents, Radiators, RCS", [
+        ('vent_count', "Vents"),
+        ('vent_scale', "Vent Scale"),
+        ('radiator_count', "Radiators"),
+        ('radiator_scale', "Radiator Scale"),
+        ('rcs_count', "RCS Clusters"),
+        ('lightstrip_count', "Light Strips"),
+    ]),
+    ("20  Wing Shape", [
+        ('wing_shape', ""),
+        ('wing_layout', ""),
+        ('radial_wing_count', "Radial Count"),
+        ('fin_count', "Fish Fins"),
+    ]),
+    ("21  Symmetry", [
+        ('mirror_details', "Mirror Details"),
     ]),
     ("14  Part Position", [
         ('big_wing_offset_x', "Big Wing X"),

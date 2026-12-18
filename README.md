@@ -14,6 +14,14 @@ futásidőben, kódból generálódik.
 
 ---
 
+## v1.4.0
+
+- Szimmetria: minden részlet, szárny és hajtómű egzakt X-tükörben (95–100%).
+- Nincs hard limit egyetlen csúszkán sem.
+- Hajótest-formák, moduláris törzs, facetálás, panelvonalak, oldalgondolák, konténerek.
+- Ablakok, pilótafülke-változatok, kipufogó-csövek, szellőzőrácsok, fegyverek bárhová.
+- Szárnyformák + hal/sugaras elrendezés páratlan úszószámmal; 6 hajtómű-modell + warp ring.
+
 ## 🚀 Blender addon (v1.2.0)
 
 **[⬇︎ spaceship_generator_addon.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/raw/v1.2.0/release/spaceship_generator_addon.zip)** — vagy a

@@ -75,6 +75,27 @@ def wing_rings(span, chord, sweep=33.0, dihedral=4.0, thickness=0.14,
     return rings, ring_u
 
 
+# Wing planforms researched from real sci-fi hard-surface art: the sweep,
+# taper and tip treatment are what make a wing read as "delta" or "scythe".
+SHAPE_PROFILES = {
+    'DELTA': dict(sweep=52.0, chord_ratio=0.24, thickness=0.09, camber=0.010, winglet=0.0),
+    'SWEPT': dict(sweep=34.0, chord_ratio=0.40, thickness=0.11, camber=0.020, winglet=0.0),
+    'STRAIGHT': dict(sweep=2.0, chord_ratio=0.88, thickness=0.12, camber=0.015, winglet=0.0),
+    'ELLIPTICAL': dict(sweep=16.0, chord_ratio=0.58, thickness=0.13, camber=0.030, winglet=0.05),
+    'FORWARD': dict(sweep=-32.0, chord_ratio=0.38, thickness=0.10, camber=0.020, winglet=0.0),
+    'SCYTHE': dict(sweep=64.0, chord_ratio=0.15, thickness=0.08, camber=0.010, winglet=0.13),
+}
+
+
+def shape_profile(shape, base=None):
+    """Planform parameters for a wing shape name (unknown names fall back)."""
+    prof = dict(SHAPE_PROFILES.get(str(shape).upper(), SHAPE_PROFILES['SWEPT']))
+    if base:
+        for k, v in base.items():
+            prof.setdefault(k, v)
+    return prof
+
+
 def add_wing(mb, span, chord, root_inset=0.0, attach_y=0.0, attach_z=0.0,
              roll=0.0, paint_from=0.66, **kwargs):
     rings, ring_u = wing_rings(span, chord, **kwargs)

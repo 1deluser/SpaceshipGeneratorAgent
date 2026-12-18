@@ -184,7 +184,35 @@ def _cluster(mb, c, L, R, mat_body, mat_trim, rng, model=0):
     return (c[0], c[1] - 0.34 * L, c[2])
 
 
-FAMILIES = (_linear, _ion, _cluster)
+def _ring(mb, c, L, R, mat_body, mat_trim, rng, model=0):
+    """Warp ring: a big torus on thin spokes around a slim core (researched)."""
+    model = int(model) % 4
+    seg = (18, 24, 14, 20)[model]
+    core_r = (0.30, 0.24, 0.36, 0.28)[model]
+    lathe(mb, [(0.0, 0.5), (core_r, 0.42), (core_r, -0.42), (0.0, -0.5)], L, R, c,
+          segments=seg, mat=mat_body)
+    major = R * (1.55, 1.9, 1.35, 1.7)[model]
+    minor = R * (0.13, 0.10, 0.16, 0.11)[model]
+    ring_c = (c[0], c[1] - 0.02 * L, c[2])
+    torus(mb, ring_c, major, minor, mat=mat_trim, seg_u=30, seg_v=8)
+    torus(mb, ring_c, major, minor * 0.45, mat=MAT_GLOW, seg_u=30, seg_v=6,
+          flatten=0.6)
+    spokes = (3, 4, 3, 6)[model]
+    for k in range(spokes):
+        a = (k / float(spokes)) * TAU
+        dx, dz = math.cos(a), math.sin(a)
+        p0 = (c[0] + dx * R * core_r * 0.9, c[1] - 0.02 * L, c[2] + dz * R * core_r * 0.9)
+        p1 = (c[0] + dx * major, c[1] - 0.02 * L, c[2] + dz * major)
+        # thin spoke as a stretched lathe
+        mid = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5)
+        lathe(mb, [(0.0, 0.5), (1.0, 0.35), (1.0, -0.35), (0.0, -0.5)],
+              major, max(0.004, R * 0.05), mid, segments=6, mat=mat_trim)
+    disc(mb, (c[0], c[1] - 0.5 * L, c[2]), R * core_r * 0.85, mat=MAT_GLOW,
+         normal_y=-1.0, bulge=-0.2)
+    return (c[0], c[1] - 0.5 * L, c[2])
+
+
+FAMILIES = (_linear, _ion, _cluster, _ring)
 
 
 def _mat_dark_safe(mat):
@@ -203,4 +231,28 @@ def build_engine(mb, kind, model, center, length, radius, rng, body_mat=MAT_MAIN
     R = radius * (1.0 + rng.spread(0.08))
     if int(kind) % 3 == 2:
         R *= 0.92
-    return fn(mb, center, L, R, body, trim, rng, int(model) % 4)
+    variant = int(model) % 6
+    if int(kind) % len(FAMILIES) == 3:
+        # the warp ring is a wide, flat assembly: keep it from dwarfing the hull
+        R *= 0.72
+    rear = fn(mb, center, L, R, body, trim, rng, variant % 4)
+    if variant == 4:
+        # twin nozzle tail
+        for sgn in (-1.0, 1.0):
+            off = (center[0] + sgn * R * 0.44, rear[1] + 0.012 * L, center[2])
+            disc(mb, off, R * 0.34, mat=MAT_GLOW, normal_y=-1.0, bulge=-0.12)
+            torus(mb, off, R * 0.40, R * 0.07, mat=MAT_DARK, seg_u=16, seg_v=6)
+        torus(mb, (center[0], rear[1] + 0.05 * L, center[2]), R * 0.92, R * 0.06,
+              mat=trim, seg_u=24, seg_v=6)
+    elif variant == 5:
+        # long neck with three thin collars
+        for k in range(3):
+            y = center[1] + (0.10 - 0.22 * k) * L
+            torus(mb, (center[0], y, center[2]), R * (0.80 - 0.10 * k), R * 0.055,
+                  mat=trim, seg_u=22, seg_v=6)
+        lathe(mb, [(0.0, 0.5), (0.55, 0.42), (0.55, -0.30), (0.28, -0.5)],
+              L * 1.35, R * 0.55, (center[0], center[1] + 0.18 * L, center[2]),
+              segments=18, mat=body)
+        disc(mb, (center[0], center[1] + 0.72 * L, center[2]), R * 0.30,
+             mat=MAT_GLOW, normal_y=1.0)
+    return rear
