@@ -223,17 +223,21 @@ def add_greebles(mb, hull, p, rng):
 
 # ------------------------------------------------------------ bumps & divots --
 def add_bumps(mb, hull, p, rng, count, bump=True):
+    rand = float(getattr(p, 'bool_random', 0.5))
     for i in range(count):
+        # randomness pushes the blisters away from an even grid and varies sizes
         t = rng.float(0.08, 0.9)
         theta = rng.float(0.0, TAU)
+        if rand > 0.001:
+            t = min(0.95, max(0.05, t + rng.spread(0.18 * rand)))
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
-        unit = min(hull.HW, hull.HH) * 0.05 * float(p.bool_scale)
+        unit = min(hull.HW, hull.HH) * 0.05 * float(p.bool_scale) * (0.75 + 0.55 * rand)
         if bump:
-            r = unit * rng.float(0.5, 1.4)
+            r = unit * rng.float(0.5, 1.0 + 0.9 * rand)
             add_dome(mb, add(pos, mul(nrm, -r * 0.15)), (tan, bi, nrm), r,
                      mat=MAT_MAIN if rng.bool(0.6) else MAT_PAINT, rings=3, segments=10, flat=0.85)
         else:
-            r = unit * rng.float(0.45, 1.15)
+            r = unit * rng.float(0.45, 0.9 + 0.8 * rand)
             # crater: dark disc + raised rim
             ring = []
             seg = 12

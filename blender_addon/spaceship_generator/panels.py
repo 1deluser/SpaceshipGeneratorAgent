@@ -92,6 +92,10 @@ def draw_body(layout, context):
     _section(layout, p, *SECTIONS[4])          # big wings
     _section(layout, p, *SECTIONS[5])          # small wings
 
+    if _toggle(layout, p, "show_position", "Position & Offsets"):
+        _section(layout, p, *SECTIONS[13])     # whole ship
+        _section(layout, p, *SECTIONS[14])     # every part
+
     if _toggle(layout, p, "show_details", "Details & Greebles"):
         for idx in (6, 7, 8, 9):
             _section(layout, p, *SECTIONS[idx])

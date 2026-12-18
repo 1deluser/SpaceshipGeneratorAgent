@@ -1,6 +1,7 @@
 # Spaceship Generator — Blender addon
 
-Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5 / 5.0).
+Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5 / 5.0) —
+**élő frissítéssel**: a csúszka mozgatására a hajó azonnal újraépül.
 Egy kattintásra felépül egy letisztult, aerodinamikus hajó: törzs, szárnyak,
 hajtóművek, panelek, csövek, greeble-ök, pilótafülke, festés és animált lángok.
 Minden paraméter csúszkával állítható, a generálás determinisztikus (mag-alapú).
@@ -157,6 +158,29 @@ ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
 ---
 
 ## Változások
+
+### v1.3.0 — élő frissítés, pozíciók, halott csúszkák javítása
+
+- **Live Update** (a Main Shape szekció tetején, alapból be): a csúszkák mozgatására a
+  hajó ~0,2 s múlva magától újraépül, nem kell Generate-t nyomni. Timer-alapú,
+  debounce-olt (drag közben nem generál folyamatosan), és csak akkor fut, ha van
+  generált hajó. Kikapcsolható.
+- **Pozíció-csúszkák minden alkatrészhez** — új „Position & Offsets” szekció:
+  - egész hajó: X/Y/Z eltolás + függőleges elforgatás (a lángok szülőként követik),
+  - nagy szárnyak, kis szárnyak: X/Y/Z,
+  - vezérsíkok: méret (`Fin Scale`) + Y/Z,
+  - fő hajtóművek: X/Y/Z (már volt), segéd hajtóművek: X/Y/Z,
+  - pilótafülke: Y/Z.
+- **Halott csúszkák javítva** (valódi Blender 5.0.1-ben mérve, melyik paraméter nem
+  változtatott egyetlen vertexet sem):
+  - `Engine Model` / `Secondary Model`: eddig csak az anyagot váltotta → most a
+    geometria is változik (szegmensek, gyűrűk száma, bordák, podok száma, fúvóka-hossz),
+  - `Secondary Spread`: egyáltalán nem volt bekötve → most a segéd hajtóművek
+    oldalirányú távolságát állítja,
+  - `Booleans → Randomness`: nem hatott semmire → most a dudorok méretét és
+    elhelyezését is szórja.
+- A `Generate` státuszüzenete kiírja a tényleges értékeket
+  (`7452 poligon · 2+1 szárny · 2+2 hajtómű`), hogy lásd, mit generált.
 
 ### v1.2.1 — a generálás javítása (rossz irányú shader-link)
 

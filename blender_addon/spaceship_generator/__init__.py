@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Spaceship Generator",
     "author": "Arena Agent (original clean-room implementation)",
-    "version": (1, 2, 1),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > Spaceship, or Properties > Modifiers",
     "description": "Procedural mid-poly spaceship generator: hull, wings, engines, details and paint",
@@ -10,7 +10,7 @@ bl_info = {
 
 import bpy
 
-from . import operators, panels, props
+from . import live, operators, panels, props
 
 CLASSES = (props.SpaceshipParams,) + operators.CLASSES + panels.CLASSES
 
@@ -24,6 +24,7 @@ def register():
 
 
 def unregister():
+    live.cancel()
     del bpy.types.Scene.spaceship
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
