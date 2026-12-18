@@ -38,7 +38,10 @@ class SPACESHIP_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, "Generálási hiba: %s" % exc)
             return {'CANCELLED'}
         count = len(ship.data.polygons)
-        self.report({'INFO'}, "Spaceship: %s – %d poligon" % (params.ship_name, count))
+        self.report({'INFO'}, "Spaceship: %s – %d poligon · %d+%d szárny · %d+%d hajtómű"
+                    % (params.ship_name, count,
+                       int(params.big_wing_amount), int(params.small_wing_amount),
+                       int(params.engine_count), int(params.secondary_count) * 2))
         return {'FINISHED'}
 
 

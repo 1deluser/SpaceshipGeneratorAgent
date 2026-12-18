@@ -22,7 +22,9 @@ futásidőben, kódból generálódik.
 A projekt fő szállítása egy **valódi Blender addon**: telepítsd a
 `spaceship_generator_addon.zip`-et (*Preferences ▸ Add-ons ▸ Install from Disk*),
 és a *3D Viewport ▸ N ▸ Spaceship* panelen (vagy a *Modifiers* fülön) generálhatsz
-letisztult, mid-poly űrhajókat. Blender **4.2 – 5.0**. Részletek:
+letisztult, mid-poly űrhajókat. **Élő frissítés**: a csúszka mozgatására a hajó azonnal
+átépül; külön „Position & Offsets” szekcióval minden alkatrész mozgatható. Blender
+**4.2 – 5.0**. Részletek:
 [`blender_addon/README_HU.md`](blender_addon/README_HU.md).
 
 ![Blender addon](blender_addon/previews/preview_02_ion.png)

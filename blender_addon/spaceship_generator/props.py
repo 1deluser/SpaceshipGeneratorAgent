@@ -39,6 +39,7 @@ SPECS = {
     # --- main shape / base hull -------------------------------------------
     'seed': ('int', 7, dict(min=0, max=999999, description="Fő mag – ugyanaz a mag ugyanazt a hajót adja")),
     'quality': ('enum', 'MID', dict(items=QUALITY_ITEMS, description="Hálósűrűség")),
+    'live_update': ('bool', True, dict(description="A csúszkák mozgatására azonnal újragenerál")),
     'shape_amount': ('int', 1, dict(min=0, max=8, description="Hány kiegészítő hajótest-dudor kerüljön a törzsre")),
     'shape_scale': ('float', 1.0, dict(min=0.2, max=3.0, description="A dudorok mérete")),
     'shape_random': ('float', 0.4, dict(min=0.0, max=1.0, description="A dudorok véletlenszerűsége")),
@@ -99,6 +100,30 @@ SPECS = {
     'greeble_scale': ('float', 1.0, dict(min=0.3, max=3.0, description="Greeble-ök mérete")),
     'canopy_scale': ('float', 1.0, dict(min=0.5, max=1.6, description="Pilótafülke mérete")),
 
+    # --- placement (minden alkatrész mozgatható) ---------------------------
+    'ship_offset_x': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása oldalra (X)")),
+    'ship_offset_y': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása előre/hátra (Y)")),
+    'ship_offset_z': ('float', 0.0, dict(min=-20.0, max=20.0, description="Az egész hajó eltolása fel/le (Z)")),
+    'ship_yaw': ('float', 0.0, dict(min=-180.0, max=180.0, description="Az egész hajó elforgatása függőleges tengely körül (fok)")),
+
+    'big_wing_offset_x': ('float', 0.0, dict(min=-8.0, max=8.0, description="Nagy szárnyak eltolása kifelé")),
+    'big_wing_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Nagy szárnyak eltolása előre/hátra")),
+    'big_wing_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Nagy szárnyak eltolása fel/le")),
+
+    'small_wing_offset_x': ('float', 0.0, dict(min=-8.0, max=8.0, description="Kis szárnyak eltolása kifelé")),
+    'small_wing_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Kis szárnyak eltolása előre/hátra")),
+    'small_wing_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Kis szárnyak eltolása fel/le")),
+
+    'fin_scale': ('float', 1.0, dict(min=0.4, max=2.0, description="Vezérsíkok mérete")),
+    'fin_offset_y': ('float', 0.0, dict(min=-10.0, max=10.0, description="Vezérsíkok eltolása előre/hátra")),
+    'fin_offset_z': ('float', 0.0, dict(min=-8.0, max=8.0, description="Vezérsíkok eltolása fel/le")),
+
+    'secondary_offset_x': ('float', 0.0, dict(min=-6.0, max=6.0, description="Segéd hajtóművek eltolása oldalra")),
+    'secondary_offset_z': ('float', 0.0, dict(min=-6.0, max=6.0, description="Segéd hajtóművek eltolása fel/le")),
+
+    'canopy_offset_y': ('float', 0.0, dict(min=-8.0, max=8.0, description="Pilótafülke eltolása előre/hátra")),
+    'canopy_offset_z': ('float', 0.0, dict(min=-4.0, max=4.0, description="Pilótafülke eltolása fel/le")),
+
     # --- paint -------------------------------------------------------------
     'main_color': ('color', (0.62, 0.64, 0.66), dict(description="Fő szín")),
     'paint_color': ('color', (0.13, 0.27, 0.36), dict(description="Festésminta színe")),
@@ -119,6 +144,7 @@ SPECS = {
 SECTIONS = [
     ("1  Main Shape", [
         ('seed', "Main Seed"),
+        ('live_update', "Live Update"),
         ('shape_amount', "Shape Amount"),
         ('shape_scale', "Shape Scale"),
         ('shape_random', "Random Scale"),
@@ -206,12 +232,54 @@ SECTIONS = [
         ('animation_strength', "Flame Pulse"),
         ('thrust_length', "Flame Length"),
     ]),
+    ("13  Ship Position", [
+        ('ship_offset_x', "Ship X"),
+        ('ship_offset_y', "Ship Y"),
+        ('ship_offset_z', "Ship Z"),
+        ('ship_yaw', "Ship Yaw (deg)"),
+    ]),
+    ("14  Part Position", [
+        ('big_wing_offset_x', "Big Wing X"),
+        ('big_wing_offset_y', "Big Wing Y"),
+        ('big_wing_offset_z', "Big Wing Z"),
+        ('small_wing_offset_x', "Small Wing X"),
+        ('small_wing_offset_y', "Small Wing Y"),
+        ('small_wing_offset_z', "Small Wing Z"),
+        ('fin_scale', "Fin Scale"),
+        ('fin_offset_y', "Fin Y"),
+        ('fin_offset_z', "Fin Z"),
+        ('engine_offset_x', "Main Engine X"),
+        ('engine_offset_y', "Main Engine Y"),
+        ('engine_offset_z', "Main Engine Z"),
+        ('secondary_offset_x', "Sec. Engine X"),
+        ('secondary_offset_y', "Sec. Engine Y"),
+        ('secondary_offset_z', "Sec. Engine Z"),
+        ('canopy_offset_y', "Canopy Y"),
+        ('canopy_offset_z', "Canopy Z"),
+    ]),
 ]
+
+
+# properties that must not trigger a rebuild
+_NO_LIVE = {'live_update', 'show_advanced', 'show_details', 'show_paint',
+             'show_position'}
+
+
+def _param_changed(self, context):
+    """Any slider moved -> debounced live rebuild (see live.py)."""
+    try:
+        from . import live
+        live.request()
+    except Exception:
+        pass
 
 
 def _annotations():
     ann = {}
-    for name, (kind, default, extra) in SPECS.items():
+    for name, (kind, default, spec_extra) in SPECS.items():
+        extra = dict(spec_extra)
+        if name not in _NO_LIVE:
+            extra['update'] = _param_changed
         if kind == 'int':
             ann[name] = bpy.props.IntProperty(default=default, **extra)
         elif kind == 'float':
@@ -236,6 +304,8 @@ def _full_annotations():
         default=True, name="Details", description="Részletek panel megjelenítése")
     ann['show_paint'] = bpy.props.BoolProperty(
         default=True, name="Paint", description="Festés panel megjelenítése")
+    ann['show_position'] = bpy.props.BoolProperty(
+        default=True, name="Position", description="Pozíció / eltolás panelek megjelenítése")
     return ann
 
 

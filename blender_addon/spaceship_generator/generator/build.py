@@ -38,6 +38,22 @@ def engine_units(count, spread):
     return [x * spread for x in pattern.get(clamp(int(count), 1, 4), [0.0])]
 
 
+def mark(mb):
+    """Vertex index before a part is added, so the part can be moved later."""
+    return len(mb.verts)
+
+
+def shift(mb, start, dx=0.0, dy=0.0, dz=0.0):
+    """Translate every vertex added since *start* (a part offset)."""
+    dx, dy, dz = float(dx), float(dy), float(dz)
+    if not (dx or dy or dz):
+        return
+    verts = mb.verts
+    for i in range(start, len(verts)):
+        x, y, z = verts[i]
+        verts[i] = (x + dx, y + dy, z + dz)
+
+
 def flame_mesh(radius, length, rng):
     mb = MeshBuilder()
     seg = 14
@@ -78,6 +94,7 @@ def build_geometry(p):
     if p.big_wings:
         span = L * 0.36 * float(p.big_wing_scale)
         chord = L * 0.24 * float(p.big_wing_scale)
+        part = mark(mb)
         for roll in wing_rolls(int(p.big_wing_amount), float(p.big_wing_angle), bool(p.wing_x_shape)):
             wings.add_wing(
                 mb, span, chord,
@@ -91,10 +108,13 @@ def build_geometry(p):
                 chord_ratio=0.40,
                 seed=int(p.seed) + int(roll * 1000),
             )
+        shift(mb, part, p.big_wing_offset_x, p.big_wing_offset_y, p.big_wing_offset_z)
 
     # tail fins
-    fin_span = L * 0.135 * (0.75 + 0.35 * float(p.small_wing_scale))
-    fin_chord = L * 0.115 * (0.75 + 0.35 * float(p.small_wing_scale))
+    fin_scale = float(getattr(p, 'fin_scale', 1.0))
+    part = mark(mb)
+    fin_span = L * 0.135 * (0.75 + 0.35 * float(p.small_wing_scale)) * fin_scale
+    fin_chord = L * 0.115 * (0.75 + 0.35 * float(p.small_wing_scale)) * fin_scale
     cant = math.radians(20.0)
     for sgn in (-1.0, 1.0):
         wings.add_wing(
@@ -109,11 +129,13 @@ def build_geometry(p):
             chord_ratio=0.34,
             seed=int(p.seed) + 77,
         )
+    shift(mb, part, 0.0, p.fin_offset_y, p.fin_offset_z)
 
     # small wings
     if p.small_wings:
         span = L * 0.16 * float(p.small_wing_scale)
         chord = L * 0.12 * float(p.small_wing_scale)
+        part = mark(mb)
         for roll in wing_rolls(int(p.small_wing_amount), float(p.small_wing_angle), bool(p.wing_x_shape)):
             wings.add_wing(
                 mb, span, chord,
@@ -127,6 +149,8 @@ def build_geometry(p):
                 chord_ratio=0.38,
                 seed=int(p.seed) + 211,
             )
+        shift(mb, part, p.small_wing_offset_x, p.small_wing_offset_y,
+              p.small_wing_offset_z)
 
     # ------------------------------------------------------------ engines --
     flames = []
@@ -147,19 +171,24 @@ def build_geometry(p):
         s_scale = float(p.secondary_scale) * 0.55
         s_len = e_len * s_scale
         s_rad = e_rad * s_scale
+        s_off_x = float(getattr(p, 'secondary_offset_x', 0.0))
+        s_off_z = float(getattr(p, 'secondary_offset_z', 0.0))
         for i in range(pair_count):
-            x = HW * 0.94 + s_rad * 0.55
-            z = -HH * 0.10
+            x = HW * 0.94 * float(p.secondary_spread) + s_rad * 0.55   # mirror this, not the offset
+            z = -HH * 0.10 + s_off_z
             y = L * 0.05 - i * s_len * 1.25 + float(p.secondary_offset_y)
             for sgn in (1.0, -1.0):
-                center = (sgn * x, y, z)
+                center = (sgn * x + s_off_x, y, z)
                 rear = engines.build_engine(mb, type_index(p.secondary_type),
                                             model_index(p.secondary_model),
                                             center, s_len, s_rad, rng)
                 flames.append((rear, s_rad * 0.62))
 
     # ------------------------------------------------------------ details --
+    part = mark(mb)
     details.add_canopy(mb, hull, p, rng)
+    shift(mb, part, 0.0, getattr(p, 'canopy_offset_y', 0.0),
+          getattr(p, 'canopy_offset_z', 0.0))
     detail_on = not bool(p.disable_details)
     bool_on = not bool(p.disable_booleans)
     if detail_on:
@@ -309,6 +338,11 @@ def create_ship(p, context=None):
     mb = data['mesh']
 
     ship = _mesh_object("Spaceship", mb, mats, coll)
+    # whole-ship placement (the flames are parented, so they follow)
+    ship.location = (float(getattr(p, 'ship_offset_x', 0.0)),
+                     float(getattr(p, 'ship_offset_y', 0.0)),
+                     float(getattr(p, 'ship_offset_z', 0.0)))
+    ship.rotation_euler[2] = math.radians(float(getattr(p, 'ship_yaw', 0.0)))
     ship["sg_generated"] = True
     ship["sg_seed"] = int(p.seed)
     ship["sg_name"] = str(p.ship_name)
@@ -319,9 +353,8 @@ def create_ship(p, context=None):
         fmb = flame_mesh(rad, rad * (2.6 + 1.3 * float(p.thrust_length)), Rng(int(p.seed) + i))
         fob = _mesh_object("Spaceship Flame %02d" % (i + 1), fmb, [mats[MAT_GLOW]], coll)
         fob["sg_generated"] = True
-        fob.location = rear
+        fob.location = rear          # ship-local space; parent inverse stays identity
         fob.parent = ship
-        fob.matrix_parent_inverse = ship.matrix_world.inverted()
         flames.append(fob)
 
     animate(ship, flames, p)
