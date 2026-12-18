@@ -46,10 +46,11 @@ def off_centre(theta, margin):
 def mount_pad(mb, hull, t, theta, radius, mat=MAT_DARK, height=0.35):
     """A shallow mounting boss so mounted parts visibly sit on the skin."""
     pos, tan, nrm, bi = surface_frame(hull, t, theta)
-    add_dome(mb, add(pos, mul(nrm, -radius * 0.10)), (tan, bi, nrm), radius,
+    # flared skirt + boss: a machined socket that grows out of the skin
+    add_dome(mb, add(pos, mul(nrm, -radius * 0.14)), (tan, bi, nrm), radius * 1.32,
+             mat=mat, rings=2, segments=16, flat=0.13, cap=False)
+    add_dome(mb, add(pos, mul(nrm, -radius * 0.07)), (tan, bi, nrm), radius,
              mat=mat, rings=3, segments=16, flat=height, cap=False)
-    torus_ring(mb, pos, nrm, tan, bi, radius * 1.02, radius * 0.16, mat=MAT_DARK,
-               seg_u=16, seg_v=5)
 
 
 def add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=MAT_PAINT,

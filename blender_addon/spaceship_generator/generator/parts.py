@@ -162,7 +162,7 @@ def build_weapon(mb, hull, t, theta, kind, scale, tilt_deg, rng):
     up = normalize(cross(right, fwd))
     u = max(0.01, hull.L * 0.0175 * scale)
     kind = kind.upper()
-    mount_pad(mb, hull, t, theta, u * (0.85 if kind in ('TURRET', 'PD') else 0.6),
+    mount_pad(mb, hull, t, theta, u * (0.62 if kind in ('TURRET', 'PD') else 0.55),
               mat=MAT_DARK, height=0.22)
     base = add(pos, mul(nrm, 0.0))
 
@@ -176,13 +176,14 @@ def build_weapon(mb, hull, t, theta, kind, scale, tilt_deg, rng):
                                              u * (1.0 if small else 1.6),
                                              u * (0.8 if small else 1.2)),
                 mat=MAT_PAINT)
-        # mantlet plates either side of the barrels
+        # armoured mantlet on the face of the head, barrels running through it
+        add_box(mb, add(head, mul(fwd, u * 0.55)), (fwd, right, up),
+                (u * 0.22, u * (1.1 if small else 1.7),
+                 u * (0.85 if small else 1.25)), mat=MAT_DARK)
         for sgn in (-1.0, 1.0):
-            add_box(mb, add(head, mul(right, sgn * u * 0.55)), (fwd, right, up),
-                    (u * 0.9, u * 0.18, u * 0.7), mat=MAT_DARK)
-            off = mul(right, sgn * u * (0.22 if small else 0.34))
-            _barrel(mb, add(head, off), fwd, u * (2.2 if small else 3.4),
-                    u * 0.10, mat=MAT_DARK)
+            off = mul(right, sgn * u * (0.20 if small else 0.32))
+            _barrel(mb, add(head, add(off, mul(fwd, u * 0.4))), fwd,
+                    u * (2.4 if small else 3.8), u * 0.095, mat=MAT_DARK)
     elif kind == 'MISSILE':
         pod = add(base, mul(nrm, u * 0.45))
         add_box(mb, pod, (fwd, right, up), (u * 3.2, u * 2.0, u * 1.5), mat=MAT_MAIN)
