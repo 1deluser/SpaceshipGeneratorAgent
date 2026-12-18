@@ -17,6 +17,8 @@ MODEL_ITEMS = [
     ('M3', "Model 4", "Bordázott, külső merevítőkkel"),
     ('M4', "Model 5", "Ikerfúvókás, rövid"),
     ('M5', "Model 6", "Gyűrűs, hosszú nyakú"),
+    ('M6', "Model 7", "Hármas fúvóka, hátúszókkal"),
+    ('M7', "Model 8", "Páncélozott köpeny, hatszög-panelekkel"),
 ]
 HULL_SHAPES = [
     ('NEEDLE', "Needle", "Hosszú, tűhegyes orr, keskeny törzs"),
@@ -26,9 +28,13 @@ HULL_SHAPES = [
     ('BULB', "Bulb", "Gömbölyű, kidudorodó középső rész"),
     ('SLUG', "Slug", "Hengeres, lekerekített végű"),
     ('CIGAR', "Cigar", "Egyenletes, szivar alakú"),
+    ('HAMMERHEAD', "Hammerhead", "Széles, kalapácsvégű orr, keskeny farok"),
+    ('SPINDLE', "Spindle", "Vastag végek, vékony derék"),
 ]
 WINDOW_STYLES = [
     ('STRIP', "Deck strip", "Hosszú, keskeny ablakcsík"),
+    ('GRID', "Grid", "Ablakmátrix keretben"),
+    ('MIXED', "Mixed", "Vegyes ablakformák"),
     ('ROUND', "Round", "Kerek ablakok sora"),
     ('SQUARE', "Rectangular", "Szögletes ablakok"),
     ('PORTHOLE', "Porthole", "Kis kerek, keretezett ablakok"),
@@ -40,12 +46,22 @@ CANOPY_SHAPES = [
 ]
 PIPE_STYLES = [
     ('TUBES', "Tubes", "Vékony, kanyargó csövek a törzsön"),
+    ('HOSES', "Hoses", "Bordázott, hajlékony tömlők"),
     ('EXHAUST', "Exhaust", "Vastag, kiálló kipufogó-csövek"),
     ('GRILLES', "Vents", "Szellőzőrácsok / lamellák"),
     ('MIXED', "Mixed", "Csövek, kipufogók és rácsok vegyesen"),
 ]
+RADIATOR_STYLES = [
+    ('FIN', "Fin stack", "Egymás fölötti hőleadó bordák"),
+    ('SOLAR', "Solar array", "Napelem-panel cellaráccsal"),
+    ('WING', "Wing panel", "Nagy, bordázott hőleadó lap"),
+    ('MIXED', "Mixed", "Vegyesen bordák, napelemek és lapok"),
+]
 WEAPON_TYPES = [
     ('CANNON', "Cannon", "Kétcsövű gépágyú"),
+    ('BEAM', "Beam emitter", "Hosszú sugárvető, hűtőgyűrűkkel"),
+    ('MINIGUN', "Rotary", "Hatcsövű forgó gépágyú"),
+    ('PLASMA', "Plasma projector", "Izzó gömb, ív-konzolokkal"),
     ('TURRET', "Turret", "Forgó torony, ikercsővel"),
     ('MISSILE', "Missile pod", "Rakétakonténer csőköteggel"),
     ('RAILGUN', "Railgun", "Hosszú, párhuzamos sínpár"),
@@ -65,6 +81,8 @@ WING_SHAPES = [
     ('ELLIPTICAL', "Elliptical", "Lekerekített, ívelt végű"),
     ('FORWARD', "Forward swept", "Előrenyilazott"),
     ('SCYTHE', "Scythe", "Sarló alakú, keskeny végű"),
+    ('BAT', "Bat", "Szaggatott, denevérszerű kilépőél"),
+    ('LAMBDA', "Lambda", "Dupla-delta, nagy nyilazás"),
 ]
 WING_LAYOUTS = [
     ('PAIRS', "Pairs", "Hagyományos, tükrözött szárnypárok"),
@@ -111,6 +129,11 @@ SPECS = {
 
     # --- hull modules / shape archetypes -----------------------------------
     'hull_facets': ('int', 0, dict(description="Szögletes keresztmetszet (0 = sima, 6..16 = hard-surface lapok)")),
+    'panel_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a panelek (0 = lapos)")),
+    'bool_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a dudorok/booleans")),
+    'greeble_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a greeble-ök")),
+    'vent_lift': ('float', 1.0, dict(description="Mennyire legyenek mélyek a szellőzők")),
+    'window_lift': ('float', 1.0, dict(description="Ablakkeretek kiülése")),
     'panel_lines': ('float', 1.0, dict(description="Lemezhézagok / panelvonalak sűrűsége (0 = nincs)")),
     'hull_shape': ('enum', 'DART', dict(items=HULL_SHAPES, description="Hajótest alapforma")),
     'hull_segments': ('int', 0, dict(description="Hány különálló modulra tagolódjon a törzs (0 = sima)")),
@@ -126,7 +149,7 @@ SPECS = {
     'truss_amount': ('float', 0.0, dict(description="Exponált tartószerkezet / ketrec mennyisége")),
     'mirror_details': ('bool', True, dict(description="Minden részlet tükrözve, mindkét oldalra")),
     # --- windows / canopy ---------------------------------------------------
-    'window_count': ('int', 12, dict(description="Ablakok száma (mindkét oldalon)")),
+    'window_count': ('int', 18, dict(description="Ablakok száma (mindkét oldalon)")),
     'window_scale': ('float', 1.0, dict(description="Ablakok mérete")),
     'window_style': ('enum', 'STRIP', dict(items=WINDOW_STYLES, description="Ablakstílus")),
     'window_spread': ('float', 1.0, dict(description="Milyen hosszan oszoljanak el az ablakok")),
@@ -136,7 +159,7 @@ SPECS = {
     'pipe_style': ('enum', 'MIXED', dict(items=PIPE_STYLES, description="Cső- és szellőzőstílus")),
     'pipe_protrude': ('float', 1.0, dict(description="Mennyire álljanak ki a csövek")),
     'pipe_wander': ('float', 1.0, dict(description="Mennyire kanyarogjanak a csövek")),
-    'vent_count': ('int', 4, dict(description="Szellőzőrácsok száma")),
+    'vent_count': ('int', 8, dict(description="Szellőzőrácsok száma")),
     'vent_scale': ('float', 1.0, dict(description="Szellőzőrácsok mérete")),
     # --- weapons ------------------------------------------------------------
     'weapon_count': ('int', 2, dict(description="Fegyverek száma")),
@@ -153,8 +176,9 @@ SPECS = {
     # --- extras -------------------------------------------------------------
     'radiator_count': ('int', 0, dict(description="Radiátorlapok száma")),
     'radiator_scale': ('float', 1.0, dict(description="Radiátorlapok mérete")),
+    'radiator_style': ('enum', 'FIN', dict(items=RADIATOR_STYLES, description="Radiátor / napelem stílus")),
     'rcs_count': ('int', 4, dict(description="RCS manőverfúvóka-kötegek száma")),
-    'lightstrip_count': ('int', 2, dict(description="Világító csíkok száma oldalanként")),
+    'lightstrip_count': ('int', 3, dict(description="Világító csíkok száma oldalanként")),
 
     # --- main engines ------------------------------------------------------
     'engine_type': ('enum', 'LINEAR', dict(items=ENGINE_TYPES, description="Hajtómű család")),
@@ -193,13 +217,13 @@ SPECS = {
     'bool_amount': ('float', 0.8, dict(description="Dudorok és mélyedések mennyisége")),
     'bool_scale': ('float', 1.0, dict(description="Dudorok mérete")),
     'bool_random': ('float', 0.5, dict(description="Dudorok véletlenszerűsége")),
-    'panels_amount': ('float', 0.7, dict(description="Panelok mennyisége")),
+    'panels_amount': ('float', 2.0, dict(description="Panelok mennyisége")),
     'panels_scale': ('float', 1.0, dict(description="Panelok mérete")),
     'panels_random': ('float', 0.4, dict(description="Panelok véletlenszerűsége")),
     'pipes_length': ('float', 0.7, dict(description="Csövek hossza")),
     'pipes_radius': ('float', 0.8, dict(description="Csövek vastagsága")),
     'pipes_amount': ('float', 1.0, dict(description="Csövek száma")),
-    'greeble_amount': ('float', 0.5, dict(description="Greeble-ök mennyisége")),
+    'greeble_amount': ('float', 1.8, dict(description="Greeble-ök mennyisége")),
     'greeble_scale': ('float', 1.0, dict(description="Greeble-ök mérete")),
     'canopy_scale': ('float', 1.0, dict(description="Pilótafülke mérete")),
 
@@ -300,20 +324,26 @@ SECTIONS = [
         ('bool_amount', "Amount"),
         ('bool_scale', "Scale"),
         ('bool_random', "Randomness"),
+        ('bool_lift', "Protrusion"),
     ]),
     ("7  Random Panels", [
         ('panels_amount', "Amount"),
         ('panels_scale', "Scale"),
         ('panels_random', "Randomness"),
+        ('panel_lift', "Protrusion"),
     ]),
     ("8  Pipes", [
         ('pipes_length', "Length"),
         ('pipes_radius', "Radius"),
         ('pipes_amount', "Amount"),
+        ('pipe_style', ""),
+        ('pipe_protrude', "Protrusion"),
+        ('pipe_wander', "Wander"),
     ]),
     ("9  Greebles", [
         ('greeble_amount', "Amount"),
         ('greeble_scale', "Scale"),
+        ('greeble_lift', "Protrusion"),
         ('disable_details', "Disable All Details"),
         ('canopy_scale', "Canopy"),
     ]),
@@ -364,6 +394,7 @@ SECTIONS = [
         ('window_scale', "Window Scale"),
         ('window_style', ""),
         ('window_spread', "Window Spread"),
+        ('window_lift', "Window Lift"),
         ('canopy_count', "Canopies"),
         ('canopy_shape', ""),
         ('canopy_scale', "Canopy Scale"),
@@ -379,8 +410,10 @@ SECTIONS = [
     ("19  Vents, Radiators, RCS", [
         ('vent_count', "Vents"),
         ('vent_scale', "Vent Scale"),
+        ('vent_lift', "Vent Depth"),
         ('radiator_count', "Radiators"),
         ('radiator_scale', "Radiator Scale"),
+        ('radiator_style', ""),
         ('rcs_count', "RCS Clusters"),
         ('lightstrip_count', "Light Strips"),
     ]),

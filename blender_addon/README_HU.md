@@ -2,9 +2,13 @@
 
 Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5 / 5.0) —
 **élő frissítéssel**: a csúszka mozgatására a hajó azonnal újraépül.
-A v1.4.0 („**Overhaul 1**”) óta minden részlet, szárny és hajtómű egzakt
-tükörben épül, nincs hard limit egyetlen csúszkán sem, és a törzs hét formából,
-modulokból, facetált lapokból és lemezhézagokból áll össze.
+A **v1.5.0 („Overhaul 2”)** óta a generátor felületi foglaltsági rácsot
+használ: minden panel, greeble, cső, szellőző, ablak, fegyver és radiátor előre
+lefoglalja a maga helyét a törzsön, a pilótafülke környéke védett zóna, és minden
+elem sagitta-kompenzált magassággal ül a valódi poligon-felületre — így nem lóg a
+levegőben és nem süllyed a lemezek alá. A v1.4.0 („**Overhaul 1**”) óta minden
+részlet, szárny és hajtómű egzakt tükörben épül, nincs hard limit egyetlen csúszkán
+sem, és a törzs formákból, modulokból, facetált lapokból és lemezhézagokból áll össze.
 Egy kattintásra felépül egy letisztult, aerodinamikus hajó: törzs, szárnyak,
 hajtóművek, panelek, csövek, greeble-ök, pilótafülke, festés és animált lángok.
 Minden paraméter csúszkával állítható, a generálás determinisztikus (mag-alapú).
@@ -155,12 +159,52 @@ tesztelhető. A törzs keresztmetszete szuperellipszis, a pontok ívhossz szerin
 egyenletesen oszlanak el (szép sima árnyalás). A háló minden face-e anyagindexet
 és smooth-flaget kap, a végén `bmesh` újraszámolja a normálisokat.
 
-**Teljesítmény:** Middle quality ~7–9 ezer poligon, High ~15–20 ezer, Low ~2–3
-ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
+**Teljesítmény:** a sűrűbb alap-beállítás miatt a kész hajó ~24–29 ezer poligon
+(Low 24k / Mid 27k / High 29k — a minőség a hálófelbontást és a részletek
+számát is skálázza). Egy generálás tipikusan 0,15–0,3 másodperc.
 
 ---
 
 ## Változások
+
+### v1.5.0 „Overhaul 2” — illesztés, foglaltsági rács, sok új változat
+
+- **Felületi foglaltsági rács (`SurfaceGrid`).** Minden felületi elem — panel,
+  greeble, dudor, szellőző, ablak, fénycsík, antenna, fegyver, radiátor, RCS,
+  konténer — a `(t, θ)` törzs-koordinátán előre *lefoglalja* a lábnyomát. A rács
+  mind-vagy-semmit dönt: ha a hely foglalt, az elem máshova kerül vagy kimarad.
+  Ettől szűnt meg a „minden egymásra csúszik” hatás.
+- **Pilótafülke-védett zóna.** A kabin 6 állomása körül (±0,95 radián) foglalt
+  sáv van, ezért cső, panel, fegyver nem fut bele az üvegbe. A kabin maga
+  csúszkával mozgatható (pozíció, méret, forma) — nem random elem.
+- **Sagitta-kompenzáció.** A törzs analitikus felülete és a tényleges
+  poligon-háló közötti különbséget (`sagitta`) minden elem kompenzálja, ezért a
+  panelek/dudorok a valódi lapra ülnek, nem félig a lemez alá.
+- **Állítható kiemelkedés (stand-off).** Új csúszkák: `Panel Lift`,
+  `Greeble Lift`, `Bump Height`, `Vent Depth`, `Window Lift`,
+  `Pipe Protrusion`, `Pipe Wander` — a véletlen elemek is szabályozottan
+  emelkednek ki a felületből.
+- **Illesztési logika.** Hajtómű: collar csak akkor, ha a hajtómű a törzsbe ér,
+  pylon ha kint áll, félig kilógó hajtóműnél is szépen ül. Szárny-gyökér,
+  fegyver-talapzat, radiátor-szárny és RCS-dob mind a felszínre simul.
+- **Szárnyak:** 8 planform — DELTA, SWEPT, STRAIGHT, ELLIPTICAL, FORWARD,
+  SCYTHE, **BAT**, **LAMBDA** — farok- és hasi úszókkal, páros/hal/sugaras
+  elrendezésben, páratlan úszószámmal is.
+- **Hajtóművek:** 8 modell (M0–M7). Új: **M6** (három fúvóka + hátúszók) és
+  **M7** (hatszögű lemezköpeny szorítógyűrűkkel).
+- **Hajótestek:** két új archetípus — **HAMMERHEAD** (kalapácsfejű orr) és
+  **SPINDLE** (orsó alakú, keskeny derékkal).
+- **Radiátorok — nem egy csupasz lemez:** `FIN` (rétegezett lamellák),
+  `SOLAR` (cellarács kerettel, kék cellákkal), `WING` (bordázott panel) és
+  `MIXED`. Mindegyik gyökér-fairinggel, kihajló szárral és csuklódobbal épül.
+- **Szellőzők:** valódi lamella-rács geometria (GRILLES/EXHAUST/MIXED/HOSES
+  csőstílusokkal), nem festett csík.
+- **Fegyverek:** CANNON, TURRET, MISSILE, RAILGUN, PD, **BEAM**, **MINIGUN**,
+  **PLASMA** — talapzattal, köpennyel, csőhosszal; pozíció bárhol
+  (SIDES / TOP / BOTTOM / NOSE / ANYWHERE), szög- és oldaleltolással.
+- **Mérve:** 40 véletlen konfiguráció hiba nélkül, 22–32 ezer poligon;
+  a részlet-geometria **99,4–100%-a** pontos tükörpár minden
+  szárnyelrendezésnél (PAIRS / FISH / RADIAL).
 
 ### v1.4.0 „Overhaul 1” — szimmetria, szabad értékek, hajótest-variációk, ablakok, fegyverek
 

@@ -231,7 +231,7 @@ def build_engine(mb, kind, model, center, length, radius, rng, body_mat=MAT_MAIN
     R = radius * (1.0 + rng.spread(0.08))
     if int(kind) % 3 == 2:
         R *= 0.92
-    variant = int(model) % 6
+    variant = int(model) % 8
     if int(kind) % len(FAMILIES) == 3:
         # the warp ring is a wide, flat assembly: keep it from dwarfing the hull
         R *= 0.72
@@ -255,4 +255,26 @@ def build_engine(mb, kind, model, center, length, radius, rng, body_mat=MAT_MAIN
               segments=18, mat=body)
         disc(mb, (center[0], center[1] + 0.72 * L, center[2]), R * 0.30,
              mat=MAT_GLOW, normal_y=1.0)
+    elif variant == 6:
+        # triple-nozzle tail with dorsal fins
+        for sgn in (-1.0, 0.0, 1.0):
+            off = (center[0] + sgn * R * 0.52, rear[1] + 0.02 * L, center[2])
+            disc(mb, off, R * 0.26, mat=MAT_GLOW, normal_y=-1.0, bulge=-0.1)
+            torus(mb, off, R * 0.30, R * 0.05, mat=MAT_DARK, seg_u=14, seg_v=5)
+        for sgn in (-1.0, 1.0):
+            lathe(mb, [(0.0, 0.34), (0.10, 0.20), (0.10, -0.16), (0.0, -0.28)],
+                  L * 0.62, R * 0.42, (center[0] + sgn * R * 0.95, center[1], center[2]),
+                  segments=4, mat=trim, smooth=False)
+    elif variant == 7:
+        # armoured cowl: hex plate ring + heavy clamp band
+        for k in range(6):
+            a = (k / 6.0) * TAU
+            c = (center[0] + math.cos(a) * R * 0.86, center[1] + 0.06 * L,
+                 center[2] + math.sin(a) * R * 0.86)
+            lathe(mb, [(0.0, 0.30), (0.55, 0.22), (0.55, -0.22), (0.0, -0.30)],
+                  L * 0.22, R * 0.34, c, segments=6, mat=trim, smooth=False)
+        torus(mb, (center[0], center[1] - 0.06 * L, center[2]), R * 1.02, R * 0.10,
+              mat=MAT_DARK, seg_u=26, seg_v=6)
+        torus(mb, (center[0], center[1] + 0.20 * L, center[2]), R * 0.98, R * 0.05,
+              mat=trim, seg_u=26, seg_v=6)
     return rear

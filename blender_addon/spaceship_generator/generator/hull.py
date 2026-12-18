@@ -46,6 +46,8 @@ class Hull:
         # ---------------------------------------------------- shape archetype --
         self.box_extra = 0.0
         self.profile_pow = 1.0
+        self.swell = float(getattr(p, 'hull_swell', 0.0))
+        self.waist = float(getattr(p, 'hull_waist', 0.0))
         self._apply_archetype(str(getattr(p, 'hull_shape', 'DART')).upper())
 
         # ------------------------------------------------- hull segmentation --
@@ -56,8 +58,6 @@ class Hull:
             jitter = float(getattr(p, 'segment_jitter', 0.55))
             for i in range(self.seg_count):
                 self.seg_scales.append(1.0 + rng.spread(0.16 * jitter))
-        self.swell = float(getattr(p, 'hull_swell', 0.0))
-        self.waist = float(getattr(p, 'hull_waist', 0.0))
 
     def _apply_archetype(self, shape):
         """Bias the nose/tail/bloat parameters so each archetype reads clearly."""
@@ -97,6 +97,21 @@ class Hull:
             self.w_bulge *= 0.2
             self.h_bulge *= 0.2
             self.box_extra = 1.1
+        elif shape == 'HAMMERHEAD':
+            self.nose_t = 0.09
+            self.tail_t = 0.58
+            self.nose_pow = 0.55
+            self.w_bulge += 0.55
+            self.h_bulge *= 0.55
+            self.box_extra = 0.9
+        elif shape == 'SPINDLE':
+            self.nose_t = 0.18
+            self.tail_t = 0.72
+            self.nose_pow = 1.15
+            self.w_bulge += 0.30
+            self.h_bulge += 0.22
+            self.waist = max(self.waist, 0.35)
+            self.box_extra = 0.25
         elif shape == 'CIGAR':
             self.nose_t = 0.20
             self.tail_t = 0.74
@@ -231,6 +246,28 @@ class Hull:
                         a[2] + (b[2] - a[2]) * f))
         return out
 
+    def facets_n(self):
+        """Cross-section segment count actually used by the mesh."""
+        return self.facets() or max(8, self.radial)
+
+    def sagitta(self, t=None):
+        """How far the polygon chords sit *inside* the analytic surface.
+
+        Every add-on part has to be raised by at least this much or it sinks
+        into the hull (the facets are chords between the sampled points).
+        """
+        seg = self.facets_n()
+        if t is None:
+            r = max(self.HW, self.HH)
+        else:
+            r = max(self.HW * self.width_at(t), self.HH * self.height_at(t))
+        return r * (1.0 - math.cos(math.pi / max(6, seg)))
+
+    def surface_point(self, t, theta, lift=0.0, seat=0.0):
+        """Point on the *rendered* surface (sagitta compensated), then lifted."""
+        return self.point(clamp(t, 0.0, 1.0), theta,
+                          offset=self.sagitta(t) + float(lift) - float(seat))
+
     def facets(self):
         """Number of cross-section facets (0 = smooth circle)."""
         try:
@@ -283,15 +320,15 @@ class Hull:
         density = float(getattr(self.p, 'panel_lines', 1.0))
         if density <= 0.01:
             return
-        lift = 0.011
+        lift = 0.0016
 
         # longitudinal seams
-        n_long = max(2, min(24, int(8 * density)))
+        n_long = max(2, min(26, int(10 * density)))
         t0, t1 = 0.055, 0.955
         steps = 26
         for k in range(n_long):
             theta = (k + 0.5) * (TAU / n_long)
-            w = 0.008 + 0.004 * density
+            w = 0.010 + 0.006 * density
             grid = []
             for i in range(steps + 1):
                 t = t0 + (t1 - t0) * i / steps
@@ -301,14 +338,15 @@ class Hull:
                 elif t > 0.88:
                     env = smoothstep((0.955 - t) / 0.075)
                 ww = w * max(0.0, env)
-                row = [self.point(t, theta + (j / 2 * 2 - 1) * ww, offset=lift + 0.0022)
+                row = [self.point(t, theta + (j / 2 * 2 - 1) * ww,
+                                  offset=lift + self.sagitta(t) + 0.0008)
                        for j in range(3)]
                 grid.append(row)
             mb.add_quad_grid(grid, mat=MAT_DARK, smooth=True)
 
         # circumferential seams
-        n_ring = max(2, min(30, int(9 * density)))
-        ring_w = 0.0035
+        n_ring = max(2, min(34, int(12 * density)))
+        ring_w = 0.0042
         for k in range(n_ring):
             t = clamp(0.14 + (0.78 * (k + 0.6) / n_ring), 0.05, 0.95)
             seg = 16
@@ -318,7 +356,7 @@ class Hull:
                 row = []
                 for j in range(seg + 1):
                     th = (j / seg) * TAU
-                    row.append(self.point(tt, th, offset=lift))
+                    row.append(self.point(tt, th, offset=lift + self.sagitta(tt)))
                 grid.append(row)
             mb.add_quad_grid(grid, mat=MAT_DARK, smooth=True)
 
@@ -331,7 +369,7 @@ class Hull:
             for j in range(cols + 1):
                 a = a0 + (a1 - a0) * j / cols
                 p = self.point(t, a)
-                row.append(add(p, mul(self.normal(t, a), off)))
+                row.append(add(p, mul(self.normal(t, a), off + self.sagitta(t))))
             grid.append(row)
         verts = [v for row in grid for v in row]
         faces = []

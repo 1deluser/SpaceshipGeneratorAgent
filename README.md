@@ -14,6 +14,16 @@ futásidőben, kódból generálódik.
 
 ---
 
+## v1.5.0 — „Overhaul 2”
+
+- **Foglaltsági rács**: minden felületi elem lefoglalja a helyét a törzsön — nem csúsznak egymásra.
+- **Pilótafülke védett zóna**, a kabin mozgatható; semmi nem lóg bele az üvegbe.
+- **Sagitta-kompenzáció + állítható kiemelkedés**: a panelek/dudorok a valódi felületre ülnek, nem félig elsüllyedve.
+- **Illesztési logika** hajtóműnél, szárnynál, fegyvernél, radiátornál, RCS-nél.
+- **Új változatok**: 8 szárnyforma (BAT, LAMBDA), 8 hajtómű (M6, M7), HAMMERHEAD/SPINDLE törzs,
+  radiátor FIN/SOLAR/WING/MIXED, szellőző-lamellák, BEAM/MINIGUN/PLASMA fegyverek.
+- Mérve: 99,4–100% tükörszimmetria, 22–32 ezer poligon, ~0,2 s generálás.
+
 ## v1.4.0 — „Overhaul 1”
 
 - Szimmetria: minden részlet, szárny és hajtómű egzakt X-tükörben (95–100%).
@@ -22,10 +32,10 @@ futásidőben, kódból generálódik.
 - Ablakok, pilótafülke-változatok, kipufogó-csövek, szellőzőrácsok, fegyverek bárhová.
 - Szárnyformák + hal/sugaras elrendezés páratlan úszószámmal; 6 hajtómű-modell + warp ring.
 
-## 🚀 Blender addon (v1.2.0)
+## 🚀 Blender addon (v1.5.0)
 
-**[⬇︎ spaceship_generator_addon.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/raw/v1.2.0/release/spaceship_generator_addon.zip)** — vagy a
-[v1.2.0 release](https://github.com/1deluser/SpaceshipGeneratorAgent/releases/tag/v1.2.0) oldaláról.
+**[⬇︎ spaceship_generator_addon.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/raw/v1.5.0/release/spaceship_generator_addon.zip)** — vagy a
+[v1.5.0 release](https://github.com/1deluser/SpaceshipGeneratorAgent/releases/tag/v1.5.0) oldaláról.
 
 A projekt fő szállítása egy **valódi Blender addon**: telepítsd a
 `spaceship_generator_addon.zip`-et (*Preferences ▸ Add-ons ▸ Install from Disk*),

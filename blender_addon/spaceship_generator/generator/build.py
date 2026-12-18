@@ -52,6 +52,17 @@ def mark_pair(mb):
     return (len(mb.verts), len(mb.faces))
 
 
+def _mount_engine(mb, hull, centre, radius, length):
+    """Seat a nacelle: collar where it meets the hull, pylon where it stands off."""
+    x, y, z = centre
+    hw = hull.HW * hull.width_at(0.95)
+    inner = abs(x) - radius
+    if inner < hw * 1.02:
+        parts.add_engine_collar(mb, hull, centre, radius, length)
+    if inner > hw * 0.55 and abs(x) > radius * 0.5:
+        parts.add_engine_pylon(mb, hull, centre, radius, z_ref=hull.center_z(0.9))
+
+
 def shift(mb, start, dx=0.0, dy=0.0, dz=0.0):
     """Translate every vertex added since *start* (a part offset)."""
     dx, dy, dz = float(dx), float(dy), float(dz)
@@ -220,6 +231,7 @@ def build_geometry(p):
         center = (x + float(p.engine_offset_x), base_y, base_z)
         rear = engines.build_engine(mb, type_index(p.engine_type), model_index(p.engine_model),
                                     center, e_len, e_rad, rng)
+        _mount_engine(mb, hull, center, e_rad, e_len)
         built.append((x, rear))
     if built and max(abs(b[0]) for b in built) > HW * 0.02:
         mirror_block(mb, ev0, ef0)
@@ -247,6 +259,7 @@ def build_geometry(p):
             rear = engines.build_engine(mb, type_index(p.secondary_type),
                                         model_index(p.secondary_model),
                                         center, s_len, s_rad, rng)
+            _mount_engine(mb, hull, center, s_rad, s_len)
             mirror_block(mb, sv0, sf0)
             flames.append((rear, s_rad * 0.62))
             flames.append(((-rear[0], rear[1], rear[2]), s_rad * 0.62))
