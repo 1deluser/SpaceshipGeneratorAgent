@@ -9,3 +9,8 @@ preview*.png
 prev_*.png
 test_shot.png
 shots/
+
+# python / blender addon
+__pycache__/
+*.pyc
+!blender_addon/previews/*.png

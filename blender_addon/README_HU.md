@@ -1,0 +1,174 @@
+# Spaceship Generator — Blender addon
+
+Procedurális, **mid-poly űrhajó-generátor Blenderhez** (4.2 / 4.3 / 4.4 / 4.5).
+Egy kattintásra felépül egy letisztult, aerodinamikus hajó: törzs, szárnyak,
+hajtóművek, panelek, csövek, greeble-ök, pilótafülke, festés és animált lángok.
+Minden paraméter csúszkával állítható, a generálás determinisztikus (mag-alapú).
+
+A teljes kód saját, „clean-room” implementáció: nincs benne harmadik féltől
+származó modell, textúra, szkript vagy márkanév. A geometria futásidőben,
+matematikából épül fel (loftolt törzs, NACA-szelvényű szárnyak, esztergált
+hajtóművek).
+
+![Első példa](previews/preview_01_default.png)
+
+---
+
+## Telepítés
+
+1. Töltsd le a `spaceship_generator_addon.zip` fájlt.
+2. Blender → **Edit ▸ Preferences ▸ Add-ons** (4.2-ben: **Get Extensions** mellett a fogaskerék ▸ *Install from Disk…*).
+3. Válaszd ki a zip-et. A „Spaceship Generator” bekapcsol.
+4. Kész — nincs szükség külön .blend fájlra, bármelyik scene-ben működik.
+
+> A zip **egyetlen** gyökér mappát tartalmaz (`spaceship_generator/`), így a
+> Blender telepítője közvetlenül felismeri. Ne bontsd ki kézzel az `addons`
+> mappába, hacsak nem akarod — a Preferences-es telepítés a javasolt út.
+
+### Hol találod a panelt?
+
+- **3D Viewport ▸ N oldalsáv ▸ „Spaceship” fül**, vagy
+- **Properties ▸ Object ▸ „Spaceship Generator”** (alapból összecsukva), vagy
+- **Properties ▸ Modifiers ▸ „Spaceship based geometry”** — ez a videóban látott
+  modifier-fülnek megfelelő panel.
+
+Mindhárom ugyanazt a paramétersort rajzolja ki.
+
+---
+
+## Munkafolyamat
+
+1. Nyomd meg a **Generate Ship** gombot (a panel tetején).
+2. Állítsd a csúszkákat — minden Generate újraépíti a hajót (a korábbi generált
+   hajót automatikusan lecseréli).
+3. **Randomize** — új véletlen mag (a stílus-csúszkák megmaradnak).
+4. **Apply** — a hajó végleges, önálló objektummá válik (saját névvel), utána
+   szabadon szerkeszthető, és a generátor már nem írja felül.
+5. **Export GLB** — a kiválasztott hajót `.glb`-be menti (a .blend mellé, vagy
+   mentetlen fájl esetén a temp mappába).
+
+A generált hajó a **„Spaceship Generator”** kollekcióba kerül. A lángok külön
+objektumok, a hajó gyerekei, így a hajóval együtt mozognak.
+
+---
+
+## Paraméterek
+
+### 1 — Main Shape (fő forma)
+
+| Paraméter | Mit csinál |
+|---|---|
+| Main Seed | A generátor magja. Ugyanaz a mag + ugyanazok a csúszkák = ugyanaz a hajó. |
+| Shape Amount | Hány kiegészítő hajótest-dudor (blister) kerüljön a törzsre, tükrözött párban. |
+| Shape Scale | A dudorok mérete. |
+| Random Scale | Mennyire térjenek el egymástól a dudorok. |
+| Offset | A dudorok kiülésének iránya (befelé / kifelé). |
+| Quality | Low / Mid / High hálósűrűség (a törzs gyűrű- és keresztmetszet-száma). |
+
+**Base Hull** (összecsukható): Length, Width, Height, Roundness, Nose, Tail
+Taper, Spine Curve, Flat Belly — a törzs arányai és profilja.
+
+### 2–3 — Main / Secondary Engines
+
+- **Type**: *Linear* (szívócsatornás), *Ion ring* (fénygyűrűs), *Vector cluster*
+  (három fúvókás köteg).
+- **Model**: 4 anyag/szín-variáns családonként (`Model 1…4`).
+- **Amount**: fő hajtóművek száma (1–4), illetve segéd hajtómű **párok** száma (0–3).
+- **Scale / Spread / Offset X-Y-Z**: méret, széttartás, eltolás.
+
+A fő hajtóművek a farok alá, a segéd hajtóművek a törzs oldalára (szárnytőhöz)
+kerülnek, a fúvókáknál fénylő koronggal.
+
+### 4–5 — Big / Small Wings
+
+- **Enable**: be/ki.
+- **Wing Amount**: szárnyak száma oldalanként (tükrözött párban épülnek).
+- **Wing Scale**: fesztáv és húr.
+- **Wing Angle**: állásszög (felfelé pozitív).
+- **X Shape Rotation**: X-elrendezés — a szárnyak négyes osztásban fordulnak el
+  (X-szárny kinézet 2+ szárnynál).
+
+A szárnyak NACA-jellegű, ívelt szelvényből loftolt felületek, a külső harmaduk
+festésszínt kap. A faroknál két, kifelé döntött vezérsík mindig épül.
+
+### 6–9 — Random Booleans / Panels / Pipes / Greebles
+
+| Paraméter | Mit csinál |
+|---|---|
+| Disable All Booleans | Kikapcsolja a dudorokat és mélyedéseket. |
+| Amount / Scale / Randomness | A dudorok (domború félgömb) és mélyedések (sötét kráter) mennyisége, mérete, szórása. |
+| Panels: Amount / Scale / Randomness | A törzsre simuló, kiemelt panelszeletek. |
+| Pipes: Length / Radius / Amount | A törzs felületét követő csövek. |
+| Greebles: Amount / Scale | Apró dobozok, hengerek, kupolák. |
+| Disable All Details | Egy kapcsolóval kikapcsol minden díszítőelemet (gyors előnézethez). |
+| Canopy | A pilótafülke mérete. |
+
+### 10 — Paint
+
+- **Main Color** — a törzs alapszíne.
+- **Paint Pattern** — a festésminta (háti sáv + szárnyvégek) színe.
+- **Name Color** — a hajónév/kiegészítő szín (oldalsó csíkok, kisebb panelek).
+- **Metallic / Roughness** — Principled BSDF értékek, „Multiply” matek-nodeokon
+  keresztül, ahogy a videóban.
+- **Top Gradient** — felülről lefelé tartó színátmenet ereje (ColorRamp + Generated
+  koordináta).
+- **Bump** — felületi zaj (Noise → Bump) erőssége.
+- **Thrust Color** — a hajtóműfény színe.
+
+Az anyagok egy **„SG Paint Controls”** nevű, címkézett node groupból kapják az
+értékeket, így egy helyen állíthatók.
+
+### 11–12 — Ship Name / Animation
+
+- **Name** — a hajó neve (objektumnév az Apply után, GLB fájlnév az exportnál).
+- **Engine Animation** — a lángok lüktetése (keyframe-elt scale, ciklikus
+  F-curve módosítóval) + a hajtóműfény erősség-animációja, 96 képkockás ciklus.
+- **Flame Pulse / Flame Length** — a lüktetés ereje és a láng hossza.
+
+---
+
+## Hogyan épül fel a hajó (kód)
+
+```
+spaceship_generator/
+├── __init__.py          # bl_info, register/unregister
+├── props.py             # PropertyGroup + alapértékek + UI-elrendezés
+├── operators.py         # Generate / Randomize / Apply / Delete / Export GLB
+├── panels.py            # N-panel, Object panel, Modifier-fül panel
+└── generator/
+    ├── rng.py           # determinisztikus FNV-xorshift generátor + easing
+    ├── mesh.py          # MeshBuilder (anyag-index, smooth flag), vektor-matek
+    ├── hull.py          # loftolt szuperellipszis-törzs, festésréteg, dudorok
+    ├── wings.py         # NACA-szelvény, sweep/dihedral/csavarás, szárnykészletek
+    ├── engines.py       # esztergált hajtóművek (3 család × 4 modell), tóruszok
+    ├── details.py       # pilótafülke, csövek, panelek, greeble-ök, dudorok
+    ├── materials.py     # Principled anyagok, node group, gradiens, bump
+    └── build.py         # összeállítás → Blender mesh objektumok + animáció
+```
+
+A geometria nagy része `bpy`-mentes, tiszta matematika — ezért gyors és
+tesztelhető. A törzs keresztmetszete szuperellipszis, a pontok ívhossz szerint
+egyenletesen oszlanak el (szép sima árnyalás). A háló minden face-e anyagindexet
+és smooth-flaget kap, a végén `bmesh` újraszámolja a normálisokat.
+
+**Teljesítmény:** Middle quality ~7–9 ezer poligon, High ~15–20 ezer, Low ~2–3
+ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
+
+---
+
+## Ismert korlátok (v1.0)
+
+- A törzs nem szerkeszthető Edit Mode-ban úgy, mint a videóban: a generátor
+  minden alkalommal újraépíti. Ha kézi módosítást akarsz, nyomd meg az
+  **Apply**-t — onnantól a háló közönséges, szabadon szerkeszthető mesh.
+- A „booleans” nem igazi Boolean modifier-ek, hanem geometriai dudorok/mélyedések
+  (gyorsabb, kiszámíthatóbb, nem töri el a hálót).
+- A hajónév dekorációként nem kerül fel a törzsre (nincs textúra/decal), a
+  szín- és objektumnév-szerepét tölti be.
+- A generált hajó +Z fel = „fel”, +Y = orr irány; a GLB export ezt viszi tovább.
+
+---
+
+## Licenc
+
+MIT. A kód saját implementáció, a videó csak funkció-referenciaként szolgált.
