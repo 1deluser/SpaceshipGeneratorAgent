@@ -158,6 +158,22 @@ ezer. Egy generálás tipikusan 0,1–0,4 másodperc.
 
 ## Változások
 
+### v1.2.1 — a generálás javítása (rossz irányú shader-link)
+
+- A festés-vezérlő node groupban a „Top Gradient” kontroll egy **input→input**
+  linkkel volt bekötve (`ctrl.inputs[...]` → `node.inputs[0]`). A Blender 4.2 ezt
+  elnézte (a C-kód két különböző socket irány-mezőjének *címét* hasonlította össze,
+  ami sosem egyezik), a **4.5/5.0 viszont helyesen elutasítja**:
+  `Error: Same input/output direction of sockets` — ezért a `Generate` elhasalt.
+- Javítás: minden vezérlő (7 db) **outputként is** megjelenik a groupon, a gradiens
+  erőssége pedig a group *output* oldaláról olvasódik. A korábbi, hiányos groupot a
+  `ensure_group()` felismeri és újraépíti.
+- A `Randomize` már nem engedi tovább a `RuntimeError`-t tracebackként; magyar
+  hibaüzenetet ír a státuszsávba.
+- Új: `blender_addon/tools/check_api.py` — Blender nélkül futó statikus ellenőrző,
+  ami a három visszatérő hibaosztályt fogja meg (link-irány, puszta ikon-literál,
+  közvetlen `Action.fcurves`).
+
 ### v1.2.0 — Blender 5.0 kompatibilitás
 
 - A panel `IMAGE_REFRESH` ikonja nem létezik a Blender 5.0-ban (a `draw()` ilyenkor

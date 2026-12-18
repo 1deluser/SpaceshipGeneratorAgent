@@ -64,7 +64,11 @@ class SPACESHIP_OT_randomize(bpy.types.Operator):
             params.big_wing_angle = rng.float(-8.0, 26.0)
             params.engine_type = rng.pick(['LINEAR', 'ION', 'CLUSTER'])
             params.secondary_type = rng.pick(['ION', 'LINEAR', 'CLUSTER'])
-        return bpy.ops.spaceship.generate()
+        try:
+            return bpy.ops.spaceship.generate()
+        except RuntimeError as exc:  # the generate operator already reported it
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
 
 
 class SPACESHIP_OT_apply(bpy.types.Operator):
