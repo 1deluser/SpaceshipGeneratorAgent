@@ -50,9 +50,17 @@ futásidőben, kódból generálódik.
 
 ![Előbeállítások](docs/presets.png)
 
+## Letöltés
+
+A teljes csomag (app + példamodellek + forrás + dokumentáció) egy ZIP-ben:
+
+**→ [spaceship-generator.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/releases/latest/download/spaceship-generator.zip)**
+
+A ZIP-en belül az `index.html` a kész alkalmazás — dupla kattintás, és fut.
+
 ## Gyors indítás
 
-1. Nyisd meg a **`release/index.html`** fájlt bármely modern böngészőben
+1. Nyisd meg az **`index.html`** (vagy a repóban: `release/index.html`) fájlt bármely modern böngészőben
    (Chrome, Edge, Firefox, Safari). Nincs build, nincs szerver, nincs hálózat —
    a teljes app egyetlen önálló HTML-fájl (Three.js is bele van építve).
 2. Húzd a csúszkákat, vagy nyomj egy **Randomizálást** (`R` billentyű).
@@ -175,6 +183,7 @@ kapcsold be a *Color Attribute* csomópontot a Base Color bemenetre.
 
 ```
 release/index.html        a kész, önálló alkalmazás (ezt nyisd meg)
+spaceship-generator.zip   minden egyben: app + példák + forrás + doksi
 samples/*.glb|.png|.obj   kész példahajók (Aero Interceptor, Delta Dart, …)
 samples/*.json            a példák paraméterei + seedje
 src/                      forráskód (lásd lent)
