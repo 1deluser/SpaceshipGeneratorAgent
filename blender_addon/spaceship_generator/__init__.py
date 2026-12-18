@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Spaceship Generator",
     "author": "Arena Agent (original clean-room implementation)",
-    "version": (1, 4, 0),
+    "version": (1, 5, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > Spaceship, or Properties > Modifiers",
     "description": "Procedural mid-poly spaceship generator: hull, wings, engines, details and paint",

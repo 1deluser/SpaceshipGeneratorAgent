@@ -84,6 +84,8 @@ SHAPE_PROFILES = {
     'ELLIPTICAL': dict(sweep=16.0, chord_ratio=0.58, thickness=0.13, camber=0.030, winglet=0.05),
     'FORWARD': dict(sweep=-32.0, chord_ratio=0.38, thickness=0.10, camber=0.020, winglet=0.0),
     'SCYTHE': dict(sweep=64.0, chord_ratio=0.15, thickness=0.08, camber=0.010, winglet=0.13),
+    'BAT': dict(sweep=44.0, chord_ratio=0.30, thickness=0.075, camber=0.008, winglet=0.02),
+    'LAMBDA': dict(sweep=58.0, chord_ratio=0.22, thickness=0.10, camber=0.012, winglet=0.0),
 }
 
 

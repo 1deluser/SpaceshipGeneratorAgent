@@ -10,14 +10,93 @@ TAU = math.pi * 2.0
 
 
 # -------------------------------------------------------------------- helpers --
-def surface_frame(hull, t, theta):
+def surface_frame(hull, t, theta, lift=0.0, seat=0.0):
+    """Frame on the *rendered* hull surface (sagitta compensated).
+
+    ``lift`` raises the frame above the skin, ``seat`` sinks it into the hull
+    (used for recessed details such as vent cavities).  Everything mounted on
+    the hull goes through here, so nothing floats and nothing is swallowed.
+    """
     t = clamp(t, 0.0, 1.0)
-    pos = hull.point(t, theta)
+    if hasattr(hull, 'surface_point'):
+        pos = hull.surface_point(t, theta, lift=lift, seat=seat)
+    else:
+        pos = hull.point(t, theta, offset=float(lift) - float(seat))
     tan = normalize(sub(hull.point(clamp(t + 0.01, 0, 1), theta),
                         hull.point(clamp(t - 0.01, 0, 1), theta)))
     nrm = hull.normal(t, theta)
     bi = cross(tan, nrm)
     return pos, tan, nrm, bi
+
+
+def off_centre(theta, margin):
+    """Keep an angle out of the dorsal/ventral centreline band.
+
+    Parts are placed on one side only and then mirrored, so they may not
+    straddle x = 0 (that would double the geometry and look wrong).
+    """
+    pole = math.pi * 0.5
+    wrapped = ((theta + pole) % math.pi) - pole      # in [-pi/2, pi/2)
+    if abs(wrapped) >= margin:
+        return theta
+    step = margin - abs(wrapped)
+    return theta - step if math.cos(theta) >= 0.0 else theta + step
+
+
+def mount_pad(mb, hull, t, theta, radius, mat=MAT_DARK, height=0.35):
+    """A shallow mounting boss so mounted parts visibly sit on the skin."""
+    pos, tan, nrm, bi = surface_frame(hull, t, theta)
+    # flared skirt + boss: a machined socket that grows out of the skin
+    add_dome(mb, add(pos, mul(nrm, -radius * 0.14)), (tan, bi, nrm), radius * 1.32,
+             mat=mat, rings=2, segments=16, flat=0.13, cap=False)
+    add_dome(mb, add(pos, mul(nrm, -radius * 0.07)), (tan, bi, nrm), radius,
+             mat=mat, rings=3, segments=16, flat=height, cap=False)
+
+
+def add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=MAT_PAINT,
+                     mat_side=MAT_DARK, rows=3, cols=3, inset=0.14):
+    """A plate with real thickness: raised face + four side walls.
+
+    Used for hull panels, hatch covers and armour plates so they read as bolted
+    on metal instead of decals floating over the skin.
+    """
+    def grid(scale, up):
+        g = []
+        for r in range(rows + 1):
+            fr = (r / rows - 0.5) * dt * scale
+            row = []
+            for c in range(cols + 1):
+                fc = (c / cols - 0.5) * dth * scale
+                row.append(hull.surface_point(clamp(t + fr, 0.01, 0.99),
+                                              theta + fc, lift=up))
+            g.append(row)
+        return g
+
+    base = grid(1.0, 0.0)
+    top = grid(1.0 - inset, lift)
+    verts = [v for row in base for v in row] + [v for row in top for v in row]
+    off = (rows + 1) * (cols + 1)
+    faces = []
+
+    def idx(r, c):
+        return r * (cols + 1) + c
+
+    for r in range(rows):
+        for c in range(cols):
+            a, b = idx(r, c), idx(r, c + 1)
+            d, e = idx(r + 1, c), idx(r + 1, c + 1)
+            faces.append((off + a, off + b, off + e, off + d))
+    # side walls
+    for c in range(cols):
+        faces.append((idx(0, c), idx(0, c + 1), off + idx(0, c + 1), off + idx(0, c)))
+        faces.append((idx(rows, c + 1), idx(rows, c), off + idx(rows, c), off + idx(rows, c + 1)))
+    for r in range(rows):
+        faces.append((idx(r + 1, 0), idx(r, 0), off + idx(r, 0), off + idx(r + 1, 0)))
+        faces.append((idx(r, cols), idx(r + 1, cols), off + idx(r + 1, cols), off + idx(r, cols)))
+    mb.add(verts, faces, mat=mat_top, smooth=True)
+    # dark rim ring underneath, one hair lower so the edge reads as a shadow line
+    rim = grid(1.0, -0.0006)
+    mb.add_quad_grid(rim, mat=mat_side, smooth=True)
 
 
 def add_box(mb, center, axes, size, mat=MAT_DARK, smooth=False, bevel=0.0):
@@ -112,33 +191,118 @@ def mirror_begin(mb):
     return (len(mb.verts), len(mb.faces))
 
 
-def mirror_end(mb, mark_, p, hull, centred_tol=0.05):
-    """Copy the detail to the other side of the ship (X mirror).
+def mirror_end(mb, mark_, p, hull=None, centred=False):
+    """Copy the detail to the other side of the ship (exact X mirror).
 
-    Parts that straddle the centreline (canopy, dorsal strips) are skipped so we
-    never double the geometry in place.
+    Centred parts (canopy, dorsal containers, single spine turrets) are built
+    symmetric by construction and must not be duplicated.
     """
-    if not bool(getattr(p, 'mirror_details', True)):
+    if centred or not bool(getattr(p, 'mirror_details', True)):
         return
     v0, f0 = mark_
-    xs = [abs(mb.verts[i][0]) for i in range(v0, len(mb.verts))]
-    if not xs:
-        return
-    if min(xs) < hull.HW * centred_tol:
+    if len(mb.verts) <= v0:
         return
     mb.mirror_from(v0, f0)
+
+# ------------------------------------------------------------- surface grid --
+class SurfaceGrid:
+    """Coarse (t, theta) occupancy map so details never overlap each other."""
+
+    def __init__(self, nt=110, nth=72):
+        self.nt = nt
+        self.nth = nth
+        self.cells = set()
+
+    def _t_index(self, t):
+        return int(clamp(t, 0.0, 0.999999) * self.nt)
+
+    def _th_index(self, th):
+        return int(((th % TAU) / TAU) * self.nth) % self.nth
+
+    def _cells(self, t, theta, dt, dth):
+        ti0 = self._t_index(t - dt)
+        ti1 = self._t_index(t + dt)
+        steps = max(1, int(math.ceil(dth / TAU * self.nth)))
+        base = self._th_index(theta)
+        out = []
+        for ti in range(ti0, ti1 + 1):
+            for k in range(-steps, steps + 1):
+                out.append((ti, (base + k) % self.nth))
+        return out
+
+    def is_free(self, t, theta, dt, dth):
+        return all(c not in self.cells for c in self._cells(t, theta, dt, dth))
+
+    def claim(self, t, theta, dt, dth):
+        """Reserve a footprint; False when it would collide with something else."""
+        cells = self._cells(t, theta, dt, dth)
+        for c in cells:
+            if c in self.cells:
+                return False
+        self.cells.update(cells)
+        return True
+
+
+def grid(hull, p=None):
+    """The shared occupancy grid for this hull (canopy zones pre-reserved)."""
+    g = getattr(hull, '_surface_grid', None)
+    if g is None:
+        g = SurfaceGrid()
+        hull._surface_grid = g
+        if p is not None:
+            for tz, thz, dtz, dthz in canopy_zones(p, hull):
+                for side in (thz, math.pi - thz):
+                    g.claim(tz, side, dtz, dthz)
+    return g
+
+
+# ------------------------------------------------------------ clearance zones --
+CANOPY_STATIONS = (0.20, 0.34, 0.46, 0.58, 0.68, 0.78)
+
+
+def canopy_stations(p):
+    """Viable canopy stations, spaced so two canopies never overlap."""
+    count = max(0, min(6, int(getattr(p, 'canopy_count', 1))))
+    cs = max(0.2, float(getattr(p, 'canopy_scale', 1.0)))
+    gap = 0.115 * cs * 1.15 + 0.02
+    out = []
+    for st in CANOPY_STATIONS:
+        if len(out) >= count:
+            break
+        if all(abs(st - prev) >= gap for prev in out):
+            out.append(st)
+    return out
+
+
+def canopy_zones(p, hull):
+    """(t, theta, half_t, half_theta) boxes kept clear of surface details."""
+    cached = getattr(hull, '_clear_zones', None)
+    if cached is not None:
+        return cached
+    cs = max(0.2, float(getattr(p, 'canopy_scale', 1.0)))
+    zones = []
+    for st in canopy_stations(p):
+        zones.append((st, math.pi * 0.5, 0.108 * cs + 0.035, 0.95))
+    hull._clear_zones = zones
+    return zones
+
+
+def blocked(p, hull, t, theta, pad_t=0.02, pad_th=0.15):
+    """True when (t, theta) falls inside a reserved zone (canopy deck)."""
+    for tz, thz, dtz, dthz in canopy_zones(p, hull):
+        if abs(t - tz) < dtz + pad_t:
+            d = abs(((theta - thz + math.pi) % TAU) - math.pi)
+            if d < dthz + pad_th:
+                return True
+    return False
 
 
 # --------------------------------------------------------------------- canopy --
 def add_canopy(mb, hull, p, rng):
     shape = str(getattr(p, 'canopy_shape', 'BUBBLE')).upper()
-    count = max(0, min(6, int(getattr(p, 'canopy_count', 1))))
-    if count <= 0:
-        return
-    cs = float(getattr(p, 'canopy_scale', 1.0))
-    stations = [0.215, 0.44, 0.60, 0.33, 0.70, 0.50][:count]
-    for idx, station in enumerate(stations):
-        t = station + rng.float(0.0, 0.03)
+    cs = max(0.2, float(getattr(p, 'canopy_scale', 1.0)))
+    for idx, station in enumerate(canopy_stations(p)):
+        t = station + rng.float(0.0, 0.02)
         pos, tan, nrm, bi = surface_frame(hull, t, math.pi * 0.5)
         W = hull.HW * (0.44 + rng.float(0.0, 0.08)) * cs
         H = hull.HH * (0.30 + rng.float(0.0, 0.06)) * cs
@@ -151,7 +315,7 @@ def add_canopy(mb, hull, p, rng):
             W *= 0.78
             H *= 0.82
             Lc *= 0.85
-        rows, cols = 10, 14
+        rows, cols = 12, 16
 
         def patch(w_scale, h_scale, lift, mat, smooth=True, power=0.8):
             grid = []
@@ -168,7 +332,7 @@ def add_canopy(mb, hull, p, rng):
                 for j in range(cols + 1):
                     a = math.pi * (j / cols)
                     row.append(add(centre, add(mul(bi, math.cos(a) * w),
-                                               mul(nrm, math.sin(a) * h - 0.002 + lift))))
+                                               mul(nrm, math.sin(a) * h + lift))))
                 grid.append(row)
             verts = [v for row in grid for v in row]
             faces = []
@@ -179,78 +343,121 @@ def add_canopy(mb, hull, p, rng):
             mb.add(verts, faces, mat=mat, smooth=smooth)
 
         if shape == 'BRIDGE':
-            # boxy bridge: armoured shell with a wide glass band
-            add_box(mb, add(pos, mul(nrm, H * 0.35)), (tan, bi, nrm),
-                    (Lc * 1.05, W * 1.9, H * 1.1), mat=MAT_MAIN, bevel=0.25)
-            patch(0.92, 0.34, H * 0.62, MAT_GLASS)
-            add_box(mb, add(pos, mul(nrm, H * 1.02)), (tan, bi, nrm),
-                    (Lc * 0.5, W * 1.2, H * 0.16), mat=MAT_DARK)
+            add_box(mb, add(pos, mul(nrm, H * 0.30)), (tan, bi, nrm),
+                    (Lc * 1.10, W * 1.95, H * 0.95), mat=MAT_MAIN)
+            # window band across the bridge face
+            patch(0.94, 0.30, H * 0.56, MAT_GLASS)
+            add_box(mb, add(pos, mul(nrm, H * 0.90)), (tan, bi, nrm),
+                    (Lc * 0.55, W * 1.25, H * 0.14), mat=MAT_DARK)
+            for sgn in (-1.0, 1.0):
+                add_box(mb, add(add(pos, mul(tan, sgn * Lc * 0.48)), mul(nrm, H * 0.34)),
+                        (tan, bi, nrm), (Lc * 0.10, W * 1.7, H * 0.8), mat=MAT_DARK)
         else:
-            patch(1.18, 0.06, 0.004, MAT_DARK, smooth=True)   # gasket ring
-            patch(1.0, 1.0, 0.008, MAT_GLASS)                 # canopy glass
+            # gasket frame, glass, inner frame ribs
+            patch(1.16, 0.05, 0.004, MAT_DARK, smooth=True)
+            patch(1.0, 1.0, 0.008, MAT_GLASS)
+            for k in (0.28, 0.72):
+                add_box(mb, add(add(pos, mul(tan, (0.5 - k) * Lc)), mul(nrm, H * 0.55)),
+                        (tan, bi, nrm), (Lc * 0.035, W * 1.55, H * 0.10),
+                        mat=MAT_DARK)
         back = add(add(pos, mul(tan, -Lc * 0.52)), mul(nrm, 0.002))
         add_box(mb, add(back, mul(tan, -Lc * 0.08)), (tan, bi, nrm),
                 (Lc * 0.16, W * 0.7, hull.HH * 0.05), mat=MAT_PAINT)
-
+        # service fairing in front of the canopy
+        front = add(add(pos, mul(tan, Lc * 0.52)), mul(nrm, 0.002))
+        add_box(mb, front, (tan, bi, nrm), (Lc * 0.12, W * 0.55, hull.HH * 0.04),
+                mat=MAT_DARK)
 
 # -------------------------------------------------------------------- windows --
 def add_vent(mb, hull, rng, t, theta, half_len, half_wid, rows=3, mat=MAT_DARK,
              depth=1.0):
-    """A louvered ventilation grille pressed onto the hull."""
+    """A recessed louvered vent: cavity, tilted slats, raised bezel."""
     pos, tan, nrm, bi = surface_frame(hull, t, theta)
-    half_len = max(0.01, half_len) * rng.float(0.85, 1.25)
-    half_wid = max(0.01, half_wid) * rng.float(0.85, 1.25)
-    # recessed backing plate
-    add_box(mb, add(pos, mul(nrm, -0.004)), (tan, bi, nrm),
-            (half_len * 2.0, half_wid * 2.0, 0.012), mat=mat)
+    half_len = max(0.01, half_len) * rng.float(0.9, 1.3)
+    half_wid = max(0.01, half_wid) * rng.float(0.9, 1.3)
+    depth = max(0.2, float(depth))
+    cav = min(half_wid, half_len) * 0.22 * depth
+
+    # recessed cavity floor
+    add_box(mb, add(pos, mul(nrm, -cav - 0.004)), (tan, bi, nrm),
+            (half_len * 2.1, half_wid * 2.1, 0.012), mat=MAT_DARK)
+    # cavity side walls
+    for sgn in (-1.0, 1.0):
+        add_box(mb, add(add(pos, mul(bi, sgn * half_wid * 1.02)), mul(nrm, -cav * 0.5)),
+                (tan, bi, nrm), (half_len * 2.15, half_wid * 0.12, cav * 1.4),
+                mat=MAT_DARK)
+        add_box(mb, add(add(pos, mul(tan, sgn * half_len * 1.02)), mul(nrm, -cav * 0.5)),
+                (tan, bi, nrm), (half_len * 0.10, half_wid * 2.15, cav * 1.4),
+                mat=MAT_DARK)
+
+    # tilted louvre slats
     rows = max(1, int(rows))
+    tilt = math.radians(rng.float(22.0, 38.0))
+    ct, st = math.cos(tilt), math.sin(tilt)
+    slant = add(mul(nrm, st), mul(tan, ct))          # slat plane direction
+    up = normalize(cross(slant, bi))
     for r in range(rows):
         u = (r + 0.5) / rows
-        off = (u - 0.5) * 2.0 * half_wid * 0.86
-        lift = 0.006 + 0.010 * float(depth)
-        add_box(mb, add(add(pos, mul(bi, off)), mul(nrm, lift)), (tan, bi, nrm),
-                (half_len * 1.82, half_wid * 2.0 / rows * 0.62, 0.014 * float(depth)),
+        off = (u - 0.5) * 2.0 * half_wid * 0.92
+        c = add(add(pos, mul(bi, off)), mul(nrm, -cav * 0.35))
+        add_box(mb, c, (slant, bi, up),
+                (half_len * 1.9, half_wid * 2.0 / rows * 0.55, half_wid * 0.16),
                 mat=MAT_PAINT)
-    # side rails
-    for sgn in (-1.0, 1.0):
-        add_box(mb, add(add(pos, mul(bi, sgn * half_wid * 0.96)), mul(nrm, 0.006)),
-                (tan, bi, nrm), (half_len * 2.05, half_wid * 0.10, 0.016), mat=mat)
 
+    # raised bezel around the opening
+    for sgn in (-1.0, 1.0):
+        add_box(mb, add(add(pos, mul(bi, sgn * half_wid * 1.1)), mul(nrm, cav * 0.35)),
+                (tan, bi, nrm), (half_len * 2.3, half_wid * 0.18, cav * 0.9),
+                mat=mat)
+        add_box(mb, add(add(pos, mul(tan, sgn * half_len * 1.1)), mul(nrm, cav * 0.35)),
+                (tan, bi, nrm), (half_len * 0.16, half_wid * 2.3, cav * 0.9),
+                mat=mat)
 
 def add_vents(mb, hull, p, rng):
     count = max(0, min(60, int(getattr(p, 'vent_count', 0))))
     if count <= 0:
         return
     vscale = max(0.05, float(getattr(p, 'vent_scale', 1.0)))
+    lift = max(0.0, float(getattr(p, 'vent_lift', 1.0)))
     unit = min(hull.HW, hull.HH)
+    tries = 0
     for i in range(count):
-        t = rng.float(0.18, 0.86)
-        side = 1.0 if rng.bool(0.6) else -1.0
-        theta = side * rng.float(0.15, 1.15)
-        if rng.bool(0.2):
-            theta = math.pi * 0.5 + rng.spread(0.9)
+        while True:
+            t = rng.float(0.16, 0.88)
+            theta = off_centre(rng.float(-1.35, 1.35), 0.30)
+            tries += 1
+            if not blocked(p, hull, t, theta, pad_t=0.03, pad_th=0.25) or tries > count * 6:
+                break
+        if not grid(hull, p).claim(t, theta, 0.03, 0.22):
+            continue
         mark_ = mirror_begin(mb)
         add_vent(mb, hull, rng, t, theta,
-                 unit * rng.float(0.08, 0.16) * vscale,
-                 unit * rng.float(0.05, 0.10) * vscale,
-                 rows=rng.int(2, 5), depth=rng.float(0.7, 1.6))
+                 unit * rng.float(0.045, 0.095) * vscale,
+                 unit * rng.float(0.028, 0.055) * vscale,
+                 rows=rng.int(2, 5), depth=0.6 + 0.9 * lift)
         mirror_end(mb, mark_, p, hull)
-
 
 def _glass_unit(mb, hull, t, theta, w, h, style, rng):
     pos, tan, nrm, bi = surface_frame(hull, t, theta)
     if style in ('ROUND', 'PORTHOLE'):
         rim = 0.16 if style == 'ROUND' else 0.30
-        torus_ring(mb, add(pos, mul(nrm, 0.004)), nrm, tan, bi, w * 1.12, w * rim,
-                   mat=MAT_DARK, seg_u=14, seg_v=6)
-        add_dome(mb, add(pos, mul(nrm, 0.002)), (tan, bi, nrm), w,
-                 mat=MAT_GLASS, rings=2, segments=12, flat=0.30, cap=True)
+        mount_pad(mb, hull, t, theta, w * 1.30, mat=MAT_DARK, height=0.14)
+        torus_ring(mb, add(pos, mul(nrm, 0.002)), nrm, tan, bi, w * 1.10, w * rim,
+                   mat=MAT_DARK, seg_u=16, seg_v=6)
+        add_dome(mb, add(pos, mul(nrm, 0.001)), (tan, bi, nrm), w,
+                 mat=MAT_GLASS, rings=2, segments=14, flat=0.26, cap=True)
+        if style == 'PORTHOLE':
+            for k in range(4):
+                a = (k / 4.0) * TAU + 0.4
+                c = add(pos, add(mul(tan, math.cos(a) * w * 1.28), mul(bi, math.sin(a) * w * 1.28)))
+                add_box(mb, add(c, mul(nrm, w * 0.06)), (tan, bi, nrm),
+                        (w * 0.16, w * 0.16, w * 0.18), mat=MAT_ACCENT)
     else:
-        add_box(mb, add(pos, mul(nrm, 0.002)), (tan, bi, nrm),
-                (h * 2.0 * 1.4, w * 2.0 * 1.4, 0.012), mat=MAT_DARK)
-        add_box(mb, add(pos, mul(nrm, 0.009)), (tan, bi, nrm),
-                (h * 2.0, w * 2.0, 0.010), mat=MAT_GLASS)
-
+        # rectangular window in a raised frame
+        add_box(mb, add(pos, mul(nrm, h * 0.18)), (tan, bi, nrm),
+                (h * 2.2, w * 2.2, h * 0.36), mat=MAT_DARK)
+        add_box(mb, add(pos, mul(nrm, h * 0.30)), (tan, bi, nrm),
+                (h * 1.75, w * 1.75, h * 0.22), mat=MAT_GLASS)
 
 def add_windows(mb, hull, p, rng):
     count = max(0, min(400, int(getattr(p, 'window_count', 0))))
@@ -259,79 +466,113 @@ def add_windows(mb, hull, p, rng):
     style = str(getattr(p, 'window_style', 'STRIP')).upper()
     scale = max(0.05, float(getattr(p, 'window_scale', 1.0)))
     spread = max(0.05, float(getattr(p, 'window_spread', 1.0)))
-    t0 = clamp(0.30 - 0.10 * spread, 0.05, 0.75)
-    t1 = clamp(0.30 + 0.50 * spread, t0 + 0.05, 0.96)
+    lift = max(0.0, float(getattr(p, 'window_lift', 1.0)))
+    t0 = clamp(0.32 - 0.12 * spread, 0.05, 0.75)
+    t1 = clamp(0.32 + 0.52 * spread, t0 + 0.05, 0.96)
     unit = min(hull.HW, hull.HH)
-    rows = [0.30, 0.85] if count > 8 else [0.32]
+    rows = [0.32, 0.86, -0.55] if count > 10 else [0.32]
+
+    def sp(t, th, up):
+        return hull.surface_point(clamp(t, 0.02, 0.98), th, lift=up)
 
     if style == 'STRIP':
         bands = max(1, min(len(rows), (count + 5) // 6))
         divs = max(2, min(count, 40))
-        for bi_, theta in enumerate(rows[:bands]):
+        for theta in rows[:bands]:
+            if not grid(hull, p).claim((t0 + t1) * 0.5, theta, (t1 - t0) * 0.5, 0.12):
+                continue
             mark_ = mirror_begin(mb)
-            half = 0.026 * scale
-            # dark trim behind the glass band
-            grid = []
-            for i in range(3):
-                t = t0 + (t1 - t0) * i / 2
-                row = [hull.point(t, theta + (j / 6 * 2 - 1) * half * 1.35, offset=0.007)
-                       for j in range(7)]
-                grid.append(row)
-            mb.add_quad_grid(grid, mat=MAT_DARK, smooth=True)
-            grid = []
-            for i in range(9):
-                t = t0 + (t1 - t0) * i / 8
-                row = [hull.point(t, theta + (j / 6 * 2 - 1) * half, offset=0.011)
-                       for j in range(7)]
-                grid.append(row)
-            mb.add_quad_grid(grid, mat=MAT_GLASS, smooth=True)
-            # window mullions
+            half = 0.018 * scale
+            trim = [[sp(t0 + (t1 - t0) * i / 2, theta + (j / 6 * 2 - 1) * half * 1.4, 0.0)
+                     for j in range(7)] for i in range(3)]
+            mb.add_quad_grid(trim, mat=MAT_DARK, smooth=True)
+            face = [[sp(t0 + (t1 - t0) * i / 8, theta + (j / 6 * 2 - 1) * half,
+                        0.0012 + 0.0018 * lift) for j in range(7)] for i in range(9)]
+            mb.add_quad_grid(face, mat=MAT_GLASS, smooth=True)
             for k in range(1, divs):
-                t = t0 + (t1 - t0) * k / divs
-                pos, tan, nrm, bi = surface_frame(hull, t, theta)
-                add_box(mb, add(pos, mul(nrm, 0.010)), (tan, bi, nrm),
-                        (hull.L * 0.004, half * unit * 2.3, 0.006), mat=MAT_DARK)
+                tk = t0 + (t1 - t0) * k / divs
+                pos, tan, nrm, bi = surface_frame(hull, tk, theta, lift=0.0016)
+                add_box(mb, pos, (tan, bi, nrm),
+                        (hull.L * 0.004, half * unit * 2.2, 0.004), mat=MAT_DARK)
+            mirror_end(mb, mark_, p, hull)
+        return
+
+    if style == 'GRID':
+        # matrix of windows behind a single frame plate
+        cols = 3
+        rows_n = max(1, count // cols)
+        rows_n = min(rows_n, 8)
+        for theta in rows[:1]:
+            if not grid(hull, p).claim((t0 + t1) * 0.5, theta, (t1 - t0) * 0.5, 0.12):
+                continue
+            mark_ = mirror_begin(mb)
+            dt = (t1 - t0)
+            dth = 0.16 * scale
+            add_raised_patch(mb, hull, (t0 + t1) * 0.5, theta, dt, dth,
+                             unit * (0.004 + 0.004 * lift), mat_top=MAT_DARK,
+                             rows=2, cols=2, inset=0.06)
+            for r in range(rows_n):
+                for c in range(cols):
+                    tt = t0 + dt * (r + 0.5) / rows_n
+                    th = theta + dth * ((c + 0.5) / cols - 0.5) * 0.84
+                    pos, tan, nrm, bi = surface_frame(hull, tt, th, lift=0.0035)
+                    add_box(mb, pos, (tan, bi, nrm),
+                            (dt * hull.L / rows_n * 0.62, dth * unit * 0.55, 0.004),
+                            mat=MAT_GLASS)
             mirror_end(mb, mark_, p, hull)
         return
 
     # discrete windows in rows along both flanks
     per_row = max(1, count // max(1, len(rows)))
-    w = unit * 0.035 * scale
-    h = unit * 0.030 * scale
+    w = unit * 0.026 * scale
+    h = unit * 0.019 * scale
     for theta_base in rows:
         for i in range(per_row):
             f = (i + 0.5) / per_row
-            t = t0 + (t1 - t0) * f + rng.spread(0.012)
-            theta = theta_base + rng.spread(0.06)
+            t = clamp(t0 + (t1 - t0) * f + rng.spread(0.012), 0.04, 0.95)
+            theta = off_centre(theta_base + rng.spread(0.05), 0.20)
+            if blocked(p, hull, t, theta, pad_t=0.01, pad_th=0.10):
+                continue
+            this_style = style
+            if style == 'MIXED':
+                this_style = ('ROUND', 'SQUARE', 'PORTHOLE', 'GRID')[rng.int(0, 3)]
+            if not grid(hull, p).claim(t, theta, 0.012, 0.10):
+                continue
             mark_ = mirror_begin(mb)
-            _glass_unit(mb, hull, clamp(t, 0.04, 0.95), theta, w * rng.float(0.8, 1.2),
-                        h * rng.float(0.8, 1.2), style, rng)
+            _glass_unit(mb, hull, t, theta, w * rng.float(0.8, 1.2),
+                        h * rng.float(0.8, 1.2), this_style, rng)
             mirror_end(mb, mark_, p, hull)
 
-
 def add_light_strips(mb, hull, p, rng):
-    """Thin emissive light lines along the flanks and spine."""
+    """Thin emissive light lines along the flanks, seated in a dark channel."""
     count = max(0, min(24, int(getattr(p, 'lightstrip_count', 0))))
     if count <= 0:
         return
     for i in range(count):
-        theta = 0.55 + 0.30 * (i % 4) * 0.5 + rng.spread(0.08)
-        if i % 5 == 4:
-            theta = math.pi * 0.5 + rng.spread(0.25)
+        theta = off_centre(rng.float(0.25, 1.15), 0.35)
         t0 = rng.float(0.12, 0.35)
         t1 = min(0.96, t0 + rng.float(0.25, 0.55))
-        half = 0.006 + rng.float(0.0, 0.006)
+        half = 0.007 + rng.float(0.0, 0.005)
+        if not grid(hull, p).claim((t0 + t1) * 0.5, theta, (t1 - t0) * 0.5, 0.06):
+            continue
         mark_ = mirror_begin(mb)
-        grid = []
-        for k in range(10):
-            t = t0 + (t1 - t0) * k / 9
-            env = math.sin(math.pi * (k / 9)) ** 0.45
-            row = [hull.point(t, theta + (j / 2 * 2 - 1) * half * env, offset=0.009)
-                   for j in range(3)]
-            grid.append(row)
-        mb.add_quad_grid(grid, mat=MAT_GLOW, smooth=True)
+        channel = []
+        for k in range(12):
+            t = t0 + (t1 - t0) * k / 11
+            env = math.sin(math.pi * (k / 11)) ** 0.45
+            row = [hull.surface_point(t, theta + (j / 2 * 2 - 1) * half * env * 1.9,
+                                      lift=0.0006) for j in range(3)]
+            channel.append(row)
+        mb.add_quad_grid(channel, mat=MAT_DARK, smooth=True)
+        glow = []
+        for k in range(12):
+            t = t0 + (t1 - t0) * k / 11
+            env = math.sin(math.pi * (k / 11)) ** 0.45
+            row = [hull.surface_point(t, theta + (j / 2 * 2 - 1) * half * env,
+                                      lift=0.0014) for j in range(3)]
+            glow.append(row)
+        mb.add_quad_grid(glow, mat=MAT_GLOW, smooth=True)
         mirror_end(mb, mark_, p, hull)
-
 
 # ---------------------------------------------------------------------- pipes --
 def _pipe_path(hull, t0, length, theta, radius, steps, wander, lift, rng):
@@ -359,129 +600,213 @@ def add_pipes(mb, hull, p, rng):
     for i in range(amount):
         kind = style
         if style == 'MIXED':
-            kind = ('TUBES', 'EXHAUST', 'TUBES', 'GRILLES')[i % 4]
-        side = 1.0 if rng.bool(0.62) else -1.0
-        theta0 = side * rng.float(0.35, 1.25)
-        if rng.bool(0.18):                      # occasional dorsal run
-            theta0 = math.pi * 0.5 + rng.spread(0.5)
-        t0 = 0.22 + rng.float(0.0, 0.34)
+            kind = ('TUBES', 'EXHAUST', 'HOSES', 'GRILLES')[i % 4]
+        tries = 0
+        while True:
+            theta0 = off_centre(rng.float(-1.25, 1.25), 0.22)
+            t0 = 0.22 + rng.float(0.0, 0.34)
+            tries += 1
+            if not blocked(p, hull, t0, theta0, pad_t=0.02, pad_th=0.2) or tries > 24:
+                break
         length = max(0.05, float(p.pipes_length) * (0.35 + rng.float(0.0, 0.55)))
         mark_ = mirror_begin(mb)
 
         if kind == 'GRILLES':
-            add_vent(mb, hull, rng, t0 + length * 0.2, theta0,
-                     hull.HW * 0.10 * float(getattr(p, 'vent_scale', 1.0)) * (0.8 + 0.5 * protrude),
-                     hull.HW * 0.05, rows=3, mat=MAT_DARK)
+            add_vent(mb, hull, rng, clamp(t0 + length * 0.2, 0.16, 0.88), theta0,
+                     hull.HW * 0.055 * float(getattr(p, 'vent_scale', 1.0)) * (0.8 + 0.5 * protrude),
+                     hull.HW * 0.030, rows=3, mat=MAT_DARK)
         elif kind == 'EXHAUST':
-            # thick pipe hugging the hull, then sticking out behind the tail
             path = _pipe_path(hull, t0, min(length * 1.25, 1.0 - t0 + 0.02), theta0,
                               radius * 2.2, 9, wander, protrude, rng)
             last = path[-1]
+            tail_dir = normalize(sub(last, path[-2])) if len(path) > 1 else (0.0, -1.0, 0.0)
             back = 0.06 + 0.10 * abs(protrude)
-            tail_dir = sub(last, path[-2]) if len(path) > 1 else (0.0, -1.0, 0.0)
-            tail_dir = normalize(tail_dir)
             path.append(add(last, mul(tail_dir, L * back)))
             mat = [MAT_DARK, MAT_MAIN, MAT_ACCENT][rng.int(0, 2)]
+            # mounting collar where the pipe leaves the skin
+            cpos, ctan, cnrm, cbi = surface_frame(hull, t0, theta0)
+            torus_ring(mb, add(cpos, mul(cnrm, radius * 1.2)), cnrm, ctan, cbi,
+                       radius * 3.0, radius * 0.8, mat=MAT_DARK, seg_u=14, seg_v=5)
             add_tube(mb, path, radius * 2.2, mat=mat, segments=12, cap=True)
-            # flared nozzle collar at the open end
             end = path[-1]
             nrm = normalize(sub(end, path[-3] if len(path) > 3 else path[0]))
             tan = normalize(cross(nrm, (0.0, 0.0, 1.0)))
             bi = cross(nrm, tan)
             torus_ring(mb, end, nrm, tan, bi, radius * 2.6, radius * 0.8, mat=MAT_GLOW)
             torus_ring(mb, end, nrm, tan, bi, radius * 3.4, radius * 0.5, mat=MAT_DARK)
+        elif kind == 'HOSES':
+            path = _pipe_path(hull, t0, length, theta0, radius * 0.8, 13, wander * 1.4,
+                              protrude * 0.8, rng)
+            add_tube(mb, path, radius * 0.9, mat=MAT_DARK, segments=8)
+            for k in range(1, len(path) - 1, 2):
+                seg_dir = normalize(sub(path[k + 1], path[k - 1])) if k + 1 < len(path) else (0, -1, 0)
+                torus_ring(mb, path[k], seg_dir, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
+                           radius * 1.15, radius * 0.35, mat=MAT_ACCENT, seg_u=8, seg_v=4)
         else:
             path = _pipe_path(hull, t0, length, theta0, radius, 11, wander, protrude, rng)
             mat = [MAT_DARK, MAT_ACCENT, MAT_MAIN][rng.int(0, 2)]
             add_tube(mb, path, radius, mat=mat, segments=8)
+            # collars at both ends so the tube visibly enters hull fittings
+            for k, n in ((0, path[1]), (-1, path[-2] if len(path) > 1 else path[0])):
+                d = normalize(sub(path[k], n))
+                torus_ring(mb, path[k], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
+                           radius * 1.7, radius * 0.6, mat=MAT_DARK, seg_u=10, seg_v=4)
         mirror_end(mb, mark_, p, hull)
-
 
 # ------------------------------------------------------------------- greebles --
 def add_panels(mb, hull, p, rng):
-    count = int(float(p.panels_amount) * 7 * (1.0 if not p.disable_details else 0))
+    if bool(p.disable_details):
+        return
+    count = max(0, min(400, int(float(p.panels_amount) * 7)))
+    if count <= 0:
+        return
+    unit = min(hull.HW, hull.HH)
+    lift_scale = max(0.0, float(getattr(p, 'panel_lift', 1.0)))
     for i in range(count):
-        t = rng.float(0.1, 0.9)
-        theta = rng.float(0.0, TAU)
+        t = rng.float(0.10, 0.88)
         scale = float(p.panels_scale) * rng.float(0.6, 1.4 * (0.5 + float(p.panels_random)))
-        mark_ = mirror_begin(mb)
-        dt = min(0.12, 0.03 + 0.05 * scale)
-        dth = min(0.9, 0.14 + 0.28 * scale)
-        rows, cols = 3, 3
-        grid = []
-        for r in range(rows + 1):
-            row = []
-            tt = clamp(t + (r / rows - 0.5) * dt, 0.02, 0.98)
-            for c in range(cols + 1):
-                th = theta + (c / cols - 0.5) * dth
-                row.append(hull.point(tt, th, offset=0.005))
-            grid.append(row)
+        dt = min(0.16, 0.035 + 0.055 * scale)
+        dth = min(0.95, 0.16 + 0.30 * scale)
+        theta = off_centre(rng.float(-1.30, 1.30), dth * 0.5 + 0.10)
+        lift = unit * (0.006 + 0.016 * lift_scale) * rng.float(0.7, 1.4)
         mat = MAT_PAINT if rng.bool(0.55) else (MAT_DARK if rng.bool(0.6) else MAT_ACCENT)
-        mb.add_quad_grid(grid, mat=mat, smooth=True)
+        if not grid(hull, p).claim(t, theta, dt * 0.5, dth * 0.5):
+            continue
+        mark_ = mirror_begin(mb)
+        add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=mat,
+                         rows=2, cols=2, inset=0.16)
+        # some plates get a hatch or a bolt ring so they read as service panels
+        if rng.bool(0.5):
+            ht = clamp(t + rng.spread(dt * 0.4), 0.03, 0.97)
+            hth = theta + rng.spread(dth * 0.4)
+            pos, tan, nrm, bi = surface_frame(hull, ht, hth, lift=lift)
+            r = min(dt * 0.35 * hull.L, dth * 0.35 * max(hull.HW, hull.HH))
+            torus_ring(mb, pos, nrm, tan, bi, r, r * 0.18, mat=MAT_DARK, seg_u=12, seg_v=5)
+            add_dome(mb, add(pos, mul(nrm, r * 0.02)), (tan, bi, nrm), r * 0.8,
+                     mat=MAT_PAINT, rings=2, segments=12, flat=0.28)
         mirror_end(mb, mark_, p, hull)
 
-
 def add_greebles(mb, hull, p, rng):
-    count = int(p.greeble_amount * 18)
+    count = max(0, min(2000, int(p.greeble_amount * 18)))
     if count <= 0:
         return
     scale = float(p.greeble_scale)
+    lift_scale = max(0.0, float(getattr(p, 'greeble_lift', 1.0)))
+    unit0 = min(hull.HW, hull.HH)
     for i in range(count):
-        t = rng.float(0.1, 0.86)
-        theta = rng.float(0.0, TAU)
-        # avoid the belly centre so ships read cleanly from below too
+        t = rng.float(0.10, 0.86)
+        theta = off_centre(rng.float(-1.30, 1.30), 0.14)
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
+        unit = unit0 * 0.045 * scale
+        foot_t = (unit * 2.0) / max(hull.L, 0.1)
+        foot_th = (unit * 2.0) / max(hull.HW, 0.1)
+        if blocked(p, hull, t, theta, 0.01, 0.08):
+            continue
+        if not grid(hull, p).claim(t, theta, foot_t, foot_th):
+            continue
         mark_ = mirror_begin(mb)
-        unit = min(hull.HW, hull.HH) * 0.045 * scale
         sx = unit * rng.float(0.5, 1.9)
         sy = unit * rng.float(0.8, 3.2)
-        sz = unit * rng.float(0.25, 0.9)
-        centre = add(pos, mul(nrm, sz * 0.32))
+        sz = unit * rng.float(0.30, 1.05) * max(0.15, lift_scale)
         kind = rng.float(0.0, 1.0)
         mat = MAT_DARK if rng.bool(0.55) else (MAT_PAINT if rng.bool(0.5) else MAT_ACCENT)
-        if kind < 0.55:
-            add_box(mb, centre, (tan, bi, nrm), (sx, sy, sz), mat=mat)
-        elif kind < 0.8:
-            add_tube(mb, [add(pos, mul(tan, sy * 0.6)), add(pos, mul(tan, -sy * 0.6))],
-                     sx * 0.36, mat=mat, segments=6)
+        if kind < 0.35:
+            # boxy unit on a mounting flange
+            mount_pad(mb, hull, t, theta, max(sx, sy) * 0.55, mat=MAT_DARK, height=0.2)
+            add_box(mb, add(pos, mul(nrm, sz * 0.42)), (tan, bi, nrm), (sx, sy, sz), mat=mat)
+            add_box(mb, add(add(pos, mul(nrm, sz * 0.5)), mul(nrm, sz * 0.22)),
+                    (tan, bi, nrm), (sx * 0.62, sy * 0.72, sz * 0.44), mat=MAT_DARK)
+        elif kind < 0.6:
+            # ribbed conduit
+            add_tube(mb, [add(pos, mul(tan, sy * 0.75)), add(pos, mul(tan, -sy * 0.75))],
+                     sx * 0.34, mat=mat, segments=8)
+            for k in range(3):
+                f = (k + 0.5) / 3 - 0.5
+                torus_ring(mb, add(pos, mul(tan, f * sy * 1.4)), tan, bi, nrm,
+                           sx * 0.42, sx * 0.10, mat=MAT_DARK, seg_u=10, seg_v=4)
+        elif kind < 0.82:
+            # sensor dome on a collar
+            mount_pad(mb, hull, t, theta, sx * 0.75, height=0.18)
+            add_dome(mb, add(pos, mul(nrm, sz * 0.1)), (tan, bi, nrm), sx * 0.85,
+                     mat=mat, rings=3, segments=12, flat=0.52)
+            torus_ring(mb, add(pos, mul(nrm, sz * 0.30)), nrm, tan, bi,
+                       sx * 0.42, sx * 0.12, mat=MAT_DARK, seg_u=12, seg_v=5)
         else:
-            add_dome(mb, add(pos, mul(nrm, -sz * 0.1)), (tan, bi, nrm), sx * 0.8,
-                     mat=mat, rings=3, segments=8, flat=0.5)
+            # radiator fin stack, small scale
+            n = rng.int(2, 4)
+            for k in range(n):
+                f = (k + 0.5) / n - 0.5
+                c = add(add(pos, mul(bi, f * sy * 0.8)), mul(nrm, sz * 0.5))
+                add_box(mb, c, (tan, bi, nrm), (sx * 1.4, sy * 0.12, sz), mat=MAT_DARK)
         mirror_end(mb, mark_, p, hull)
-
 
 # ------------------------------------------------------------ bumps & divots --
 def add_bumps(mb, hull, p, rng, count, bump=True):
     rand = float(getattr(p, 'bool_random', 0.5))
+    lift_scale = max(0.0, float(getattr(p, 'bool_lift', 1.0)))
     for i in range(count):
-        # randomness pushes the blisters away from an even grid and varies sizes
-        t = rng.float(0.08, 0.9)
-        theta = rng.float(0.0, TAU)
+        t = rng.float(0.08, 0.90)
+        theta = off_centre(rng.float(-1.30, 1.30), 0.13)
         if rand > 0.001:
             t = min(0.95, max(0.05, t + rng.spread(0.18 * rand)))
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
         mark_ = mirror_begin(mb)
         unit = min(hull.HW, hull.HH) * 0.05 * float(p.bool_scale) * (0.75 + 0.55 * rand)
+        kind = rng.float(0.0, 1.0)
         if bump:
-            r = unit * rng.float(0.5, 1.0 + 0.9 * rand)
-            add_dome(mb, add(pos, mul(nrm, -r * 0.15)), (tan, bi, nrm), r,
-                     mat=MAT_MAIN if rng.bool(0.6) else MAT_PAINT, rings=3, segments=10, flat=0.85)
+            r = unit * rng.float(0.5, 1.0 + 0.9 * rand) * max(0.2, lift_scale)
+            mat = MAT_MAIN if rng.bool(0.6) else MAT_PAINT
+            if kind < 0.38:
+                # layered blister: collar, dome, cap
+                mount_pad(mb, hull, t, theta, r * 1.05, height=0.14)
+                add_dome(mb, add(pos, mul(nrm, -r * 0.10)), (tan, bi, nrm), r,
+                         mat=mat, rings=3, segments=14, flat=0.80)
+                add_dome(mb, add(pos, mul(nrm, r * 0.30)), (tan, bi, nrm), r * 0.55,
+                         mat=MAT_DARK, rings=2, segments=12, flat=0.55)
+            elif kind < 0.68:
+                # armoured plate blister: tapered box + dome
+                add_box(mb, add(pos, mul(nrm, r * 0.22)), (tan, bi, nrm),
+                        (r * 2.0, r * 1.6, r * 0.45), mat=MAT_DARK)
+                add_dome(mb, add(pos, mul(nrm, r * 0.35)), (tan, bi, nrm), r * 0.75,
+                         mat=mat, rings=3, segments=12, flat=0.75)
+            elif kind < 0.88:
+                # round hatch with bolts
+                torus_ring(mb, add(pos, mul(nrm, r * 0.06)), nrm, tan, bi, r,
+                           r * 0.22, mat=MAT_DARK, seg_u=16, seg_v=6)
+                add_dome(mb, add(pos, mul(nrm, r * 0.05)), (tan, bi, nrm), r * 0.86,
+                         mat=mat, rings=2, segments=14, flat=0.22)
+                for k in range(6):
+                    a = (k / 6.0) * TAU
+                    c = add(pos, add(mul(tan, math.cos(a) * r * 0.92),
+                                     mul(bi, math.sin(a) * r * 0.92)))
+                    add_box(mb, add(c, mul(nrm, r * 0.10)), (tan, bi, nrm),
+                            (r * 0.14, r * 0.14, r * 0.16), mat=MAT_ACCENT)
+            else:
+                # low dome with a scan strip
+                add_dome(mb, add(pos, mul(nrm, -r * 0.2)), (tan, bi, nrm), r * 1.15,
+                         mat=mat, rings=2, segments=16, flat=0.55)
+                add_box(mb, add(pos, mul(nrm, r * 0.18)), (tan, bi, nrm),
+                        (r * 0.5, r * 1.7, r * 0.10), mat=MAT_GLOW)
         else:
             r = unit * rng.float(0.45, 0.9 + 0.8 * rand)
-            # crater: dark disc + raised rim
+            # crater: recessed dark disc, layered rim, inner grate
             ring = []
-            seg = 12
+            seg = 14
             for j in range(seg):
                 a = (j / seg) * TAU
                 ring.append(add(pos, add(mul(tan, math.cos(a) * r), mul(bi, math.sin(a) * r))))
             mb.add_convex_fan(ring, mat=MAT_DARK, smooth=False, flip=False,
-                              cap_center=add(pos, mul(nrm, -r * 0.25)))
-            torus_ring(mb, pos, nrm, tan, bi, r * 1.02, r * 0.26, mat=MAT_PAINT)
+                              cap_center=add(pos, mul(nrm, -r * 0.30)))
+            torus_ring(mb, pos, nrm, tan, bi, r * 1.04, r * 0.24, mat=MAT_PAINT)
+            torus_ring(mb, add(pos, mul(nrm, -r * 0.10)), nrm, tan, bi, r * 0.80,
+                       r * 0.10, mat=MAT_DARK)
+            for k in (-1, 0, 1):
+                add_box(mb, add(add(pos, mul(nrm, -r * 0.18)), mul(bi, k * r * 0.34)),
+                        (tan, bi, nrm), (r * 1.35, r * 0.13, r * 0.16), mat=MAT_PAINT)
         mirror_end(mb, mark_, p, hull)
 
-
 def torus_ring(mb, center, nrm, ax, ay, major, minor, mat=MAT_PAINT, seg_u=14, seg_v=6):
-    grid = []
+    rings = []
     for i in range(seg_u):
         u = (i / seg_u) * TAU
         cu, su = math.cos(u), math.sin(u)
@@ -490,23 +815,28 @@ def torus_ring(mb, center, nrm, ax, ay, major, minor, mat=MAT_PAINT, seg_u=14, s
             v = (j / seg_v) * TAU
             rr = major + minor * math.cos(v)
             ring.append(add(center, add(mul(ax, rr * cu), add(mul(ay, rr * su), mul(nrm, minor * math.sin(v))))))
-        grid.append(ring)
-    mb.add_quad_grid(grid, mat=mat, smooth=True, close_u=True, close_v=True)
+        rings.append(ring)
+    mb.add_quad_grid(rings, mat=mat, smooth=True, close_u=True, close_v=True)
 
 
 # ------------------------------------------------------------------- antennas --
 def add_antennas(mb, hull, p, rng, count):
     for i in range(count):
-        t = rng.float(0.3, 0.72)
-        theta = math.pi * 0.5 + rng.spread(1.4)
+        t = rng.float(0.30, 0.72)
+        theta = off_centre(math.pi * 0.5 + rng.spread(1.2), 0.30)
+        if blocked(p, hull, t, theta, pad_t=0.03, pad_th=0.3):
+            t = clamp(t + 0.18, 0.1, 0.9)
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
+        if not grid(hull, p).claim(t, theta, 0.02, 0.16):
+            continue
         mark_ = mirror_begin(mb)
+        mount_pad(mb, hull, t, theta, hull.HW * 0.07, mat=MAT_DARK, height=0.25)
         h = hull.L * rng.float(0.05, 0.12)
-        base = add(pos, mul(nrm, -0.002))
+        base = add(pos, mul(nrm, 0.002))
         tip = add(base, mul(nrm, h))
         add_tube(mb, [base, add(base, mul(nrm, h * 0.5)), tip], hull.HW * 0.014,
                  mat=MAT_DARK, segments=6)
-        # small dish
         add_dome(mb, add(tip, mul(nrm, -0.004)), (tan, bi, nrm), hull.HW * 0.045,
                  mat=MAT_PAINT, rings=3, segments=10, flat=0.5)
         mirror_end(mb, mark_, p, hull)
+
