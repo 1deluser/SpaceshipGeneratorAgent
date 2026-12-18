@@ -54,7 +54,10 @@ futásidőben, kódból generálódik.
 
 A teljes csomag (app + példamodellek + forrás + dokumentáció) egy ZIP-ben:
 
-**→ [spaceship-generator.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/releases/latest/download/spaceship-generator.zip)**
+- **Letöltés egy kattintással:**
+  [spaceship-generator.zip](https://github.com/1deluser/SpaceshipGeneratorAgent/raw/v1.0.0/spaceship-generator.zip)
+- **Release oldal:**
+  [github.com/1deluser/SpaceshipGeneratorAgent/releases](https://github.com/1deluser/SpaceshipGeneratorAgent/releases)
 
 A ZIP-en belül az `index.html` a kész alkalmazás — dupla kattintás, és fut.
 
