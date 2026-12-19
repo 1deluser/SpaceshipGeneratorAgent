@@ -715,23 +715,34 @@ def add_cables(mb, hull, p, rng):
     thick = max(0.2, float(getattr(p, 'cable_thickness', 1.0)))
     r = max(0.004, hull.HW * 0.011 * thick)
     for i in range(count):
-        theta = off_centre(rng.float(-1.20, 1.20), 0.20)
-        t0 = rng.float(0.12, 0.62)
-        length = rng.float(0.16, 0.40)
-        drift = rng.spread(0.05)
-        if not grid(hull, p).claim(t0 + length * 0.5, theta, length * 0.6, 0.05):
+        placed = False
+        for attempt in range(14):
+            theta = off_centre(rng.float(-1.25, 1.25), 0.20)
+            t0 = rng.float(0.12, 0.74)
+            length = rng.float(0.18, 0.42)
+            t0 = min(t0, 0.94 - length)
+            # thin claims: cables are only a few centimetres wide, so they can
+            # share a hull with panels and greebles
+            if grid(hull, p).claim(t0 + length * 0.5, theta, length * 0.5, 0.028):
+                placed = True
+                break
+        if not placed:
             continue
+        drift = rng.spread(0.05)
         mark_ = mirror_begin(mb)
-        steps = 11
+        # dense sampling: a cable must hug the curved skin, so each sample is
+        # only a few centimetres from the next (sparse samples would let the
+        # straight tube dip under the hull between them)
+        steps = 26
         pts = []
         for k in range(steps):
             u = k / (steps - 1.0)
             t = clamp(t0 + length * u, 0.03, 0.97)
             th = theta + math.sin(u * math.pi) * drift
-            # sits on the skin: the tube radius is exactly its stand-off
-            pts.append(hull.surface_point(t, th, lift=r * 0.92))
+            # sits on the skin: the tube radius is its stand-off
+            pts.append(hull.surface_point(t, th, lift=r * 1.15))
         add_tube(mb, pts, r, mat=MAT_CABLE, segments=7, cap=True)
-        for k in range(1, steps - 1, 2):
+        for k in range(2, steps - 2, 4):
             d = normalize(sub(pts[k + 1], pts[k - 1]))
             torus_ring(mb, pts[k], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
                        r * 1.55, r * 0.34, mat=MAT_DARK, seg_u=8, seg_v=4)

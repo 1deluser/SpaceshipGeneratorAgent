@@ -165,8 +165,8 @@ SPECS = {
     'pipe_protrude': ('float', 1.0, dict(description="Mennyire álljanak ki a csövek")),
     'pipe_bends': ('int', 1, dict(description="90°-os kanyarok száma csövönként (0 = egyenes)")),
     'cable_count': ('int', 6, dict(description="Kábelek száma (random elhelyezés)")),
-    'cable_thickness': ('float', 1.2, dict(description="Kábelek vastagsága")),
-    'cable_color': ('color', (0.10, 0.095, 0.09), dict(description="Kábelek színe")),
+    'cable_thickness': ('float', 1.5, dict(description="Kábelek vastagsága")),
+    'cable_color': ('color', (0.16, 0.13, 0.11), dict(description="Kábelek színe")),
     'vent_count': ('int', 8, dict(description="Szellőzőrácsok száma")),
     'vent_scale': ('float', 1.0, dict(description="Szellőzőrácsok mérete")),
     # --- weapons ------------------------------------------------------------
