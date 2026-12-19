@@ -167,6 +167,25 @@ számát is skálázza). Egy generálás tipikusan 0,15–0,3 másodperc.
 
 ## Változások
 
+### v1.7.0 — tiszta kabin, vezetett csövek, kábelek
+
+- **Kabin javítás.** Kikerült a két keresztmerevítő rúd az üvegből és a kabin
+  elé/ala parkolt lemez — a pilótafülke most egyetlen tiszta buborék, a
+  gumitömítés-gyűrűvel.
+- **Csövek új vonalvezetéssel.** A girbe-gurba, szinuszos csövek helyett
+  mérnöki útvonal: fitting a bőrön → felfutás → **hosszú egyenes szakasz** →
+  **90°-os kanyarok** (`90° Bends` csúszka, 0–3) → lefutás és újra érintkezés a
+  hajótesttel. A cső végig állandó magasságban követi a (görbült) felületet, a
+  konzolok pedig ténylegesen a testhez rögzítik.
+- **Kábelek (új elemcsalád).** `Cables` szekció: `Amount`, `Thickness`,
+  `Color`. A kábelek random helyre kerülnek, de **végig a felületen fekszenek**
+  (a cső sugara a stand-off), bilincsekkel rögzítve; saját anyaguk van
+  (`SG Cable`), aminek a színét a `Color` csúszka állítja.
+- **Panelek árnyékvonala.** A lemezek alatt sötét perem fut ki, így a panel
+  valódi lemeznek látszik, nem a felületre ragasztott foltnak.
+- **Alapértékek:** `Pipes Amount` 1 → 3, `Pipe Radius` 1.2, `Panel Protrusion`
+  1.35, `Cable Thickness` 1.2.
+
 ### v1.6.0 „Overhaul 3” — felületi nyelv: övgyűrűk, keretezett panelek, klaszterek
 
 ![Overhaul 3](previews/v160_overhaul3.png)

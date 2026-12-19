@@ -14,6 +14,13 @@ futásidőben, kódból generálódik.
 
 ---
 
+## v1.7.0 — tiszta kabin, vezetett csövek, kábelek
+
+- **Kabin**: a 2 keresztmerevítő rúd és a kabin előtti lemez kikerült — tiszta buborék.
+- **Csövek**: fitting → felfutás → hosszú egyenes → 90°-os kanyarok (`90° Bends`) → vissza a testre, konzolokkal.
+- **Kábelek**: új elemcsalád (`Amount` / `Thickness` / `Color`), végig a felületen fekszenek, saját anyaggal.
+- **Panelek**: sötét perem → valódi lemez-árnyékvonal.
+
 ## v1.6.0 — „Overhaul 3”
 
 - **Strukturális övgyűrűk** (`Trim Bands`): letört élű szerkezeti övek a törzsön — a loftolt test összeszerelt szerkezetnek látszik.

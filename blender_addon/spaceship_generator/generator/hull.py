@@ -7,7 +7,7 @@ from .mesh import (
 )
 from .rng import Rng, clamp, smoothstep
 
-MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW = range(6)
+MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW, MAT_CABLE = range(7)
 
 TAU = math.pi * 2.0
 

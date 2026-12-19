@@ -134,7 +134,7 @@ SPECS = {
 
     # --- hull modules / shape archetypes -----------------------------------
     'hull_facets': ('int', 0, dict(description="Szögletes keresztmetszet (0 = sima, 6..16 = hard-surface lapok)")),
-    'panel_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a panelek (0 = lapos)")),
+    'panel_lift': ('float', 1.35, dict(description="Mennyire álljanak ki a panelek (0 = lapos)")),
     'bool_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a dudorok/booleans")),
     'greeble_lift': ('float', 1.0, dict(description="Mennyire álljanak ki a greeble-ök")),
     'vent_lift': ('float', 1.0, dict(description="Mennyire legyenek mélyek a szellőzők")),
@@ -163,7 +163,10 @@ SPECS = {
     # --- pipes / vents ------------------------------------------------------
     'pipe_style': ('enum', 'MIXED', dict(items=PIPE_STYLES, description="Cső- és szellőzőstílus")),
     'pipe_protrude': ('float', 1.0, dict(description="Mennyire álljanak ki a csövek")),
-    'pipe_wander': ('float', 1.0, dict(description="Mennyire kanyarogjanak a csövek")),
+    'pipe_bends': ('int', 1, dict(description="90°-os kanyarok száma csövönként (0 = egyenes)")),
+    'cable_count': ('int', 6, dict(description="Kábelek száma (random elhelyezés)")),
+    'cable_thickness': ('float', 1.2, dict(description="Kábelek vastagsága")),
+    'cable_color': ('color', (0.10, 0.095, 0.09), dict(description="Kábelek színe")),
     'vent_count': ('int', 8, dict(description="Szellőzőrácsok száma")),
     'vent_scale': ('float', 1.0, dict(description="Szellőzőrácsok mérete")),
     # --- weapons ------------------------------------------------------------
@@ -227,8 +230,8 @@ SPECS = {
     'panels_random': ('float', 0.4, dict(description="Panelok véletlenszerűsége")),
     'panel_style': ('enum', 'MIXED', dict(items=PANEL_STYLES, description="Panelstílus")),
     'pipes_length': ('float', 0.7, dict(description="Csövek hossza")),
-    'pipes_radius': ('float', 0.8, dict(description="Csövek vastagsága")),
-    'pipes_amount': ('float', 1.0, dict(description="Csövek száma")),
+    'pipes_radius': ('float', 1.2, dict(description="Csövek vastagsága")),
+    'pipes_amount': ('float', 3.0, dict(description="Csövek száma")),
     'greeble_amount': ('float', 1.8, dict(description="Greeble-ök mennyisége")),
     'greeble_cluster': ('float', 0.7, dict(description="Greeble-ök klaszterezése (0 = egyenletes, 1 = csoportos)")),
     'greeble_scale': ('float', 1.0, dict(description="Greeble-ök mérete")),
@@ -347,9 +350,14 @@ SECTIONS = [
         ('pipes_amount', "Amount"),
         ('pipe_style', ""),
         ('pipe_protrude', "Protrusion"),
-        ('pipe_wander', "Wander"),
+        ('pipe_bends', "90° Bends"),
     ]),
-    ("9  Greebles", [
+    ("9  Cables", [
+        ('cable_count', "Amount"),
+        ('cable_thickness', "Thickness"),
+        ('cable_color', "Color"),
+    ]),
+    ("10  Greebles", [
         ('greeble_amount', "Amount"),
         ('greeble_scale', "Scale"),
         ('greeble_lift', "Protrusion"),
@@ -358,7 +366,7 @@ SECTIONS = [
         ('disable_details', "Disable All Details"),
         ('canopy_scale', "Canopy"),
     ]),
-    ("10  Paint", [
+    ("11  Paint", [
         ('main_color', "Main Color"),
         ('paint_color', "Paint Pattern"),
         ('accent_color', "Name Color"),
@@ -368,15 +376,15 @@ SECTIONS = [
         ('bump_strength', "Bump"),
         ('thrust_color', "Thrust Color"),
     ]),
-    ("11  Ship Name", [
+    ("12  Ship Name", [
         ('ship_name', "Name"),
     ]),
-    ("12  Animation", [
+    ("13  Animation", [
         ('animation', "Engine Animation"),
         ('animation_strength', "Flame Pulse"),
         ('thrust_length', "Flame Length"),
     ]),
-    ("13  Ship Position", [
+    ("14  Ship Position", [
         ('ship_offset_x', "Ship X"),
         ('ship_offset_y', "Ship Y"),
         ('ship_offset_z', "Ship Z"),
@@ -437,7 +445,7 @@ SECTIONS = [
     ("21  Symmetry", [
         ('mirror_details', "Mirror Details"),
     ]),
-    ("14  Part Position", [
+    ("22  Part Position", [
         ('big_wing_offset_x', "Big Wing X"),
         ('big_wing_offset_y', "Big Wing Y"),
         ('big_wing_offset_z', "Big Wing Z"),
