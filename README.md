@@ -14,6 +14,16 @@ futásidőben, kódból generálódik.
 
 ---
 
+## v1.8.0 — részlet-átépítés
+
+- **Csőkötegek**: a fő cső mellé 0–2 kísérőcső, mindkét végén osztófejjel (manifold) — szerelt csővezetés.
+- **Nyeregkonzolok**: széles gépészeti talp a korlát-baluszter helyett, karimás végfittingekkel.
+- **Csak flanksáv**: a csövek nem futnak végig a hátgerincen; hosszú futás nem mehet át a kabinon.
+- **Antennák**: lépcsős talapzat + háromláb + kúposodó árboc + valódi műszerfej (szenzorkar vagy tányér feed-hornnal).
+- **Dudorok**: süllyesztett gallér, elliptikus áramvonalas profil, klaszterezett elhelyezés, foglaltsági rács.
+- **Greeble-társak**: tartály / bekötődoboz / lépcsős blokk a fő egység mellett.
+- Mérve: 45 konfiguráció hiba nélkül, 19,0–25,9 ezer poligon, részlet-tükör 100%.
+
 ## v1.7.0 — tiszta kabin, vezetett csövek, kábelek
 
 - **Kabin**: a 2 keresztmerevítő rúd és a kabin előtti lemez kikerült — tiszta buborék.

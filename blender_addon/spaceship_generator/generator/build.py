@@ -290,7 +290,7 @@ def build_geometry(p):
         parts.add_pod_windows(mb, hull, p, rng)
     parts.add_weapons(mb, hull, p, rng)
     if bool_on:
-        n = int(float(p.bool_amount) * 14)
+        n = int(float(p.bool_amount) * 26)
         details.add_bumps(mb, hull, p, rng, n, bump=True)
         details.add_bumps(mb, hull, p, rng, int(n * 0.7), bump=False)
 

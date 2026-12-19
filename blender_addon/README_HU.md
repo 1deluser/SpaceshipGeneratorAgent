@@ -167,6 +167,30 @@ számát is skálázza). Egy generálás tipikusan 0,15–0,3 másodperc.
 
 ## Változások
 
+### v1.8.0 — részlet-átépítés: csőkötegek, árbocok, dudorok
+
+- **Csövek = kötegek.** A fő cső mellé 0–2 vékonyabb kísérőcső kerül, a
+  köteget mindkét végén **osztófej (manifold)** fogja össze — így a csővezetés
+  szerelt rendszernek látszik, nem egy magányos rúdnak.
+- **Nyeregkonzolok.** A korábbi „oszlop + gyűrű” (korlát-baluszter) helyett
+  széles, rövid gépészeti talp fogja a csövet, a végeken pedig **karimás
+  fitting** (lemez + gallér) ül a bőrön.
+- **Csak a hajóoldalakon.** A csövek a hátgerincen már nem futnak végig (az
+  olvasódott „korlátnak”), csak a flanksávban, rövid keresztszökelléssel a
+  kanyaroknál; hosszú futás nem mehet át a kabinon vagy övgyűrűn.
+- **Antennák újraépítve.** Lépcsős talapzat + háromlábú merevítés + kúposodó,
+  két szakaszos árboc + valódi műszerfej: vagy **szenzorkar** szkennelő
+  fejjel és ostorantennával, vagy **tányér** (járom, perem, feed-horn).
+- **Dudorok.** Minden dudor süllyesztett **gallérba** ül, **elliptikus**,
+  áramvonalas profillal (nem ragasztott félgömb), és klaszterezve
+  (szervizgerinc, hajtómű-környék) kerül a testre — foglaltsági ráccsal,
+  hogy ne csússzanak egymásra.
+- **Greeble-ök „társai”.** A fő egység mellé 0–2 kisebb elem (tartály,
+  bekötődoboz kábelcsonkkal, lépcsős blokk) kerül, mert a gépészet valódi
+  hajón is szettekben érkezik.
+- **Alapértékek:** `Bumps Amount` 0.8 → azonos csúszka mellett 26 helyett
+  ~26 próbálkozás/elem (sűrűbb, de rendezett dudorozás).
+
 ### v1.7.0 — tiszta kabin, vezetett csövek, kábelek
 
 - **Kabin javítás.** Kikerült a két keresztmerevítő rúd az üvegből és a kabin
