@@ -14,6 +14,21 @@ futásidőben, kódból generálódik.
 
 ---
 
+## v1.7.0 — tiszta kabin, vezetett csövek, kábelek
+
+- **Kabin**: a 2 keresztmerevítő rúd és a kabin előtti lemez kikerült — tiszta buborék.
+- **Csövek**: fitting → felfutás → hosszú egyenes → 90°-os kanyarok (`90° Bends`) → vissza a testre, konzolokkal.
+- **Kábelek**: új elemcsalád (`Amount` / `Thickness` / `Color`), végig a felületen fekszenek, saját anyaggal.
+- **Panelek**: sötét perem → valódi lemez-árnyékvonal.
+
+## v1.6.0 — „Overhaul 3”
+
+- **Strukturális övgyűrűk** (`Trim Bands`): letört élű szerkezeti övek a törzsön — a loftolt test összeszerelt szerkezetnek látszik.
+- **Keretezett, süllyesztett panelek** (`Panel Style`): emelt keret + alacsonyabb belső lemez + csavarok; sorokba/oszlopokba rendezett lemezelés.
+- **Klaszterezett greeble-ök** (`Clustering`): sűrű gépezet a hajtómű/hangár/szenzordek körül, tiszta felület máshol.
+- **Szárny-gyökér fairing** és új torony-modell (dob + mantlet + csőgallér).
+- Mérve: 45 konfiguráció hiba nélkül, 16,7–31 ezer poligon, 99,2–100% tükörszimmetria.
+
 ## v1.5.0 — „Overhaul 2”
 
 - **Foglaltsági rács**: minden felületi elem lefoglalja a helyét a törzsön — nem csúsznak egymásra.

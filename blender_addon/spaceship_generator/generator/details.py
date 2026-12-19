@@ -2,7 +2,8 @@
 
 import math
 
-from .hull import MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW
+from .hull import (MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW,
+                    MAT_CABLE)
 from .mesh import normalize, cross, sub, add, mul, dot
 from .rng import Rng, clamp, lerp
 
@@ -93,10 +94,44 @@ def add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=MAT_PAINT,
     for r in range(rows):
         faces.append((idx(r + 1, 0), idx(r, 0), off + idx(r, 0), off + idx(r + 1, 0)))
         faces.append((idx(r, cols), idx(r + 1, cols), off + idx(r + 1, cols), off + idx(r, cols)))
-    mb.add(verts, faces, mat=mat_top, smooth=True)
-    # dark rim ring underneath, one hair lower so the edge reads as a shadow line
-    rim = grid(1.0, -0.0006)
+    mb.add(verts, faces, mat=mat_top, smooth=False)
+    # dark skirt that sticks out past the plate, so the plate gets a shadow line
+    # around its base instead of fading into the hull
+    rim = grid(1.10, 0.0008)
     mb.add_quad_grid(rim, mat=mat_side, smooth=True)
+
+
+def add_inset_panel(mb, hull, t, theta, dt, dth, lift, mat_top=MAT_PAINT,
+                    mat_frame=MAT_DARK, frame=0.18, bolts=True):
+    """A framed inset panel: raised border, recessed face, corner fasteners.
+
+    This is the single most common panel motif on real hull art - a plate cut
+    into the skin with a machined lip around it - and it reads far better than
+    a floating slab because the border catches light and the face sits low.
+    """
+    lift = max(1e-4, lift)
+    ft = dt * frame
+    fth = dth * frame
+    # outer border (raised), then the recessed face inside it
+    add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=mat_frame,
+                     mat_side=MAT_DARK, rows=2, cols=2, inset=0.06)
+    inner_t = dt - 2.0 * ft
+    inner_th = dth - 2.0 * fth
+    if inner_t > 0.004 and inner_th > 0.02:
+        add_raised_patch(mb, hull, t, theta, inner_t, inner_th, lift * 0.28,
+                         mat_top=mat_top, mat_side=MAT_DARK, rows=2, cols=2,
+                         inset=0.05)
+    if bolts:
+        pos, tan, nrm, bi = surface_frame(hull, t, theta, lift=lift * 1.02)
+        ht = dt * 0.5 - ft * 0.55
+        hth = dth * 0.5 - fth * 0.55
+        r = min(dt * hull.L, dth * max(hull.HW, hull.HH)) * 0.045
+        for st in (-1.0, 1.0):
+            for sh in (-1.0, 1.0):
+                c = add(pos, add(mul(tan, st * ht), mul(bi, sh * hth)))
+                add_dome(mb, c, (tan, bi, nrm), r, mat=MAT_DARK, rings=2,
+                         segments=8, flat=0.55)
+
 
 
 def add_box(mb, center, axes, size, mat=MAT_DARK, smooth=False, bevel=0.0):
@@ -253,6 +288,9 @@ def grid(hull, p=None):
             for tz, thz, dtz, dthz in canopy_zones(p, hull):
                 for side in (thz, math.pi - thz):
                     g.claim(tz, side, dtz, dthz)
+            # structural trim bands run all the way around: keep plates off them
+            for tb in getattr(hull, 'bands', ()):
+                g.claim(float(tb), 0.0, 0.030, math.pi)
     return g
 
 
@@ -353,20 +391,10 @@ def add_canopy(mb, hull, p, rng):
                 add_box(mb, add(add(pos, mul(tan, sgn * Lc * 0.48)), mul(nrm, H * 0.34)),
                         (tan, bi, nrm), (Lc * 0.10, W * 1.7, H * 0.8), mat=MAT_DARK)
         else:
-            # gasket frame, glass, inner frame ribs
+            # gasket frame + glass.  No struts across the glazing and no plate
+            # parked in front of it: the canopy must read as one clean bubble.
             patch(1.16, 0.05, 0.004, MAT_DARK, smooth=True)
             patch(1.0, 1.0, 0.008, MAT_GLASS)
-            for k in (0.28, 0.72):
-                add_box(mb, add(add(pos, mul(tan, (0.5 - k) * Lc)), mul(nrm, H * 0.55)),
-                        (tan, bi, nrm), (Lc * 0.035, W * 1.55, H * 0.10),
-                        mat=MAT_DARK)
-        back = add(add(pos, mul(tan, -Lc * 0.52)), mul(nrm, 0.002))
-        add_box(mb, add(back, mul(tan, -Lc * 0.08)), (tan, bi, nrm),
-                (Lc * 0.16, W * 0.7, hull.HH * 0.05), mat=MAT_PAINT)
-        # service fairing in front of the canopy
-        front = add(add(pos, mul(tan, Lc * 0.52)), mul(nrm, 0.002))
-        add_box(mb, front, (tan, bi, nrm), (Lc * 0.12, W * 0.55, hull.HH * 0.04),
-                mat=MAT_DARK)
 
 # -------------------------------------------------------------------- windows --
 def add_vent(mb, hull, rng, t, theta, half_len, half_wid, rows=3, mat=MAT_DARK,
@@ -575,17 +603,47 @@ def add_light_strips(mb, hull, p, rng):
         mirror_end(mb, mark_, p, hull)
 
 # ---------------------------------------------------------------------- pipes --
-def _pipe_path(hull, t0, length, theta, radius, steps, wander, lift, rng):
-    path = []
-    for k in range(steps):
-        u = k / (steps - 1)
-        t = clamp(t0 + u * length, 0.02, 0.998)
-        th = theta + math.sin(u * math.pi) * rng.spread(0.16) * wander
-        base = hull.point(t, th)
-        nrm = hull.normal(t, th)
-        out = radius * (0.55 + lift * (0.35 + 0.65 * u))
-        path.append(add(base, mul(nrm, out)))
-    return path
+def _pipe_route(hull, t0, theta0, length, standoff, bends, rng):
+    """Routed pipe: riser out of a fitting, straight runs, square elbows, drop.
+
+    Industrial pipework does not wiggle - it leaves a fitting, runs dead
+    straight, turns in 90 degree elbows and lands in another fitting.  Every
+    point is held at a constant height above the curved hull, so the run follows
+    the skin and touches it at both ends.  Returns (points, params) where params
+    is the (t, theta, height) triple for each point (used for brackets).
+    """
+    standoff = max(standoff, hull.HW * 0.010)
+    pts, params = [], []
+
+    def emit(t, th, h):
+        tt = clamp(t, 0.03, 0.97)
+        pts.append(hull.surface_point(tt, th, lift=h))
+        params.append((tt, th, h))
+
+    # 1. riser: climbs out of the fitting on the skin
+    for k in range(4):
+        f = k / 3.0
+        emit(t0, theta0, standoff * (f ** 1.5))
+    t, th = t0, theta0
+    # 2. straight runs, each pair joined by a square elbow
+    nturns = max(0, min(3, int(bends)))
+    seg = max(0.03, length / (nturns + 1))
+    side = 1.0 if rng.bool(0.5) else -1.0
+    # headings: along the hull, then sideways, then back - a clean staircase
+    headings = [(1.0, 0.0), (0.0, side), (-1.0, 0.0), (0.0, -side)]
+    for i in range(nturns + 1):
+        ht, hth = headings[i % len(headings)]
+        steps = 3
+        for k in range(1, steps + 1):
+            f = k / steps
+            t = clamp(t + ht * seg * f, 0.04, 0.95)
+            th = th + hth * seg * f * 2.4
+            emit(t, th, standoff)
+    # 3. drop back onto the skin
+    for k in range(1, 5):
+        f = k / 4.0
+        emit(t, th, standoff * max(0.0, 1.0 - f) ** 1.5)
+    return pts, params
 
 
 def add_pipes(mb, hull, p, rng):
@@ -594,9 +652,8 @@ def add_pipes(mb, hull, p, rng):
         return
     style = str(getattr(p, 'pipe_style', 'MIXED')).upper()
     protrude = float(getattr(p, 'pipe_protrude', 1.0))
-    wander = max(0.0, float(getattr(p, 'pipe_wander', 1.0)))
+    bends = int(getattr(p, 'pipe_bends', 1))
     radius = max(0.002, float(p.pipes_radius) * hull.HW * 0.02 + 0.004)
-    L = hull.L
     for i in range(amount):
         kind = style
         if style == 'MIXED':
@@ -604,57 +661,102 @@ def add_pipes(mb, hull, p, rng):
         tries = 0
         while True:
             theta0 = off_centre(rng.float(-1.25, 1.25), 0.22)
-            t0 = 0.22 + rng.float(0.0, 0.34)
+            t0 = 0.20 + rng.float(0.0, 0.34)
             tries += 1
             if not blocked(p, hull, t0, theta0, pad_t=0.02, pad_th=0.2) or tries > 24:
                 break
-        length = max(0.05, float(p.pipes_length) * (0.35 + rng.float(0.0, 0.55)))
+        length = max(0.05, float(p.pipes_length) * (0.16 + rng.float(0.0, 0.20)))
         mark_ = mirror_begin(mb)
 
         if kind == 'GRILLES':
             add_vent(mb, hull, rng, clamp(t0 + length * 0.2, 0.16, 0.88), theta0,
                      hull.HW * 0.055 * float(getattr(p, 'vent_scale', 1.0)) * (0.8 + 0.5 * protrude),
                      hull.HW * 0.030, rows=3, mat=MAT_DARK)
-        elif kind == 'EXHAUST':
-            path = _pipe_path(hull, t0, min(length * 1.25, 1.0 - t0 + 0.02), theta0,
-                              radius * 2.2, 9, wander, protrude, rng)
-            last = path[-1]
-            tail_dir = normalize(sub(last, path[-2])) if len(path) > 1 else (0.0, -1.0, 0.0)
-            back = 0.06 + 0.10 * abs(protrude)
-            path.append(add(last, mul(tail_dir, L * back)))
-            mat = [MAT_DARK, MAT_MAIN, MAT_ACCENT][rng.int(0, 2)]
-            # mounting collar where the pipe leaves the skin
-            cpos, ctan, cnrm, cbi = surface_frame(hull, t0, theta0)
-            torus_ring(mb, add(cpos, mul(cnrm, radius * 1.2)), cnrm, ctan, cbi,
-                       radius * 3.0, radius * 0.8, mat=MAT_DARK, seg_u=14, seg_v=5)
-            add_tube(mb, path, radius * 2.2, mat=mat, segments=12, cap=True)
-            end = path[-1]
-            nrm = normalize(sub(end, path[-3] if len(path) > 3 else path[0]))
-            tan = normalize(cross(nrm, (0.0, 0.0, 1.0)))
-            bi = cross(nrm, tan)
-            torus_ring(mb, end, nrm, tan, bi, radius * 2.6, radius * 0.8, mat=MAT_GLOW)
-            torus_ring(mb, end, nrm, tan, bi, radius * 3.4, radius * 0.5, mat=MAT_DARK)
-        elif kind == 'HOSES':
-            path = _pipe_path(hull, t0, length, theta0, radius * 0.8, 13, wander * 1.4,
-                              protrude * 0.8, rng)
-            add_tube(mb, path, radius * 0.9, mat=MAT_DARK, segments=8)
-            for k in range(1, len(path) - 1, 2):
-                seg_dir = normalize(sub(path[k + 1], path[k - 1])) if k + 1 < len(path) else (0, -1, 0)
-                torus_ring(mb, path[k], seg_dir, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
-                           radius * 1.15, radius * 0.35, mat=MAT_ACCENT, seg_u=8, seg_v=4)
-        else:
-            path = _pipe_path(hull, t0, length, theta0, radius, 11, wander, protrude, rng)
-            mat = [MAT_DARK, MAT_ACCENT, MAT_MAIN][rng.int(0, 2)]
-            add_tube(mb, path, radius, mat=mat, segments=8)
-            # collars at both ends so the tube visibly enters hull fittings
-            for k, n in ((0, path[1]), (-1, path[-2] if len(path) > 1 else path[0])):
-                d = normalize(sub(path[k], n))
-                torus_ring(mb, path[k], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
-                           radius * 1.7, radius * 0.6, mat=MAT_DARK, seg_u=10, seg_v=4)
+            mirror_end(mb, mark_, p, hull)
+            continue
+
+        thin = kind == 'HOSES'
+        r = radius * (0.85 if thin else 1.0)
+        standoff = radius * (1.5 + 1.3 * abs(protrude)) * (0.9 if thin else 1.0)
+        pts, params = _pipe_route(hull, t0, theta0, length, standoff,
+                                  min(bends, 1) if thin else bends, rng)
+        mat = MAT_DARK if thin else [MAT_DARK, MAT_ACCENT, MAT_DARK][rng.int(0, 2)]
+        add_tube(mb, pts, r, mat=mat, segments=10, cap=True)
+        # end fittings where the pipe meets the skin
+        for idx, other in ((0, 1), (-1, -2)):
+            d = normalize(sub(pts[idx], pts[other]))
+            torus_ring(mb, pts[idx], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
+                       r * 2.1, r * 0.75, mat=MAT_DARK, seg_u=12, seg_v=5)
+        if kind == 'EXHAUST':
+            mid = pts[len(pts) // 2]
+            d = normalize(sub(pts[len(pts) // 2 + 1], pts[len(pts) // 2 - 1]))
+            torus_ring(mb, mid, d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
+                       r * 1.5, r * 0.5, mat=MAT_GLOW, seg_u=12, seg_v=4)
+        # brackets: the run is clipped to the hull, so it never floats
+        for k in range(2, len(pts) - 2, 4):
+            t_p, th_p, h_p = params[k]
+            if h_p < standoff * 0.55:
+                continue
+            base = hull.surface_point(t_p, th_p, lift=0.0)
+            add_tube(mb, [base, pts[k]], r * 0.42, mat=MAT_DARK, segments=6,
+                     cap=False)
+            torus_ring(mb, pts[k], normalize(sub(pts[k + 1], pts[k - 1])),
+                       (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), r * 1.45, r * 0.34,
+                       mat=MAT_DARK, seg_u=8, seg_v=4)
         mirror_end(mb, mark_, p, hull)
+
+
+# -------------------------------------------------------------------- cables --
+def add_cables(mb, hull, p, rng):
+    """Cables clipped along the skin: they touch the hull along their whole run."""
+    count = max(0, min(40, int(getattr(p, 'cable_count', 0))))
+    if count <= 0:
+        return
+    thick = max(0.2, float(getattr(p, 'cable_thickness', 1.0)))
+    r = max(0.004, hull.HW * 0.011 * thick)
+    for i in range(count):
+        placed = False
+        for attempt in range(14):
+            theta = off_centre(rng.float(-1.25, 1.25), 0.20)
+            t0 = rng.float(0.12, 0.74)
+            length = rng.float(0.18, 0.42)
+            t0 = min(t0, 0.94 - length)
+            # thin claims: cables are only a few centimetres wide, so they can
+            # share a hull with panels and greebles
+            if grid(hull, p).claim(t0 + length * 0.5, theta, length * 0.5, 0.028):
+                placed = True
+                break
+        if not placed:
+            continue
+        drift = rng.spread(0.05)
+        mark_ = mirror_begin(mb)
+        # dense sampling: a cable must hug the curved skin, so each sample is
+        # only a few centimetres from the next (sparse samples would let the
+        # straight tube dip under the hull between them)
+        steps = 26
+        pts = []
+        for k in range(steps):
+            u = k / (steps - 1.0)
+            t = clamp(t0 + length * u, 0.03, 0.97)
+            th = theta + math.sin(u * math.pi) * drift
+            # sits on the skin: the tube radius is its stand-off
+            pts.append(hull.surface_point(t, th, lift=r * 1.15))
+        add_tube(mb, pts, r, mat=MAT_CABLE, segments=7, cap=True)
+        for k in range(2, steps - 2, 4):
+            d = normalize(sub(pts[k + 1], pts[k - 1]))
+            torus_ring(mb, pts[k], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
+                       r * 1.55, r * 0.34, mat=MAT_DARK, seg_u=8, seg_v=4)
+        mirror_end(mb, mark_, p, hull)
+
 
 # ------------------------------------------------------------------- greebles --
 def add_panels(mb, hull, p, rng):
+    """Hull plating laid out as a tiled grid - deliberate, not scattered.
+
+    Real hull art follows the structure: a few rows of plates running nose to
+    tail, each row split into panels with consistent gaps.  A random scatter of
+    plates is exactly what makes procedural ships look machine-made.
+    """
     if bool(p.disable_details):
         return
     count = max(0, min(400, int(float(p.panels_amount) * 7)))
@@ -662,29 +764,49 @@ def add_panels(mb, hull, p, rng):
         return
     unit = min(hull.HW, hull.HH)
     lift_scale = max(0.0, float(getattr(p, 'panel_lift', 1.0)))
-    for i in range(count):
-        t = rng.float(0.10, 0.88)
-        scale = float(p.panels_scale) * rng.float(0.6, 1.4 * (0.5 + float(p.panels_random)))
-        dt = min(0.16, 0.035 + 0.055 * scale)
-        dth = min(0.95, 0.16 + 0.30 * scale)
-        theta = off_centre(rng.float(-1.30, 1.30), dth * 0.5 + 0.10)
-        lift = unit * (0.006 + 0.016 * lift_scale) * rng.float(0.7, 1.4)
-        mat = MAT_PAINT if rng.bool(0.55) else (MAT_DARK if rng.bool(0.6) else MAT_ACCENT)
-        if not grid(hull, p).claim(t, theta, dt * 0.5, dth * 0.5):
-            continue
-        mark_ = mirror_begin(mb)
-        add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=mat,
-                         rows=2, cols=2, inset=0.16)
-        # some plates get a hatch or a bolt ring so they read as service panels
-        if rng.bool(0.5):
-            ht = clamp(t + rng.spread(dt * 0.4), 0.03, 0.97)
-            hth = theta + rng.spread(dth * 0.4)
-            pos, tan, nrm, bi = surface_frame(hull, ht, hth, lift=lift)
-            r = min(dt * 0.35 * hull.L, dth * 0.35 * max(hull.HW, hull.HH))
-            torus_ring(mb, pos, nrm, tan, bi, r, r * 0.18, mat=MAT_DARK, seg_u=12, seg_v=5)
-            add_dome(mb, add(pos, mul(nrm, r * 0.02)), (tan, bi, nrm), r * 0.8,
-                     mat=MAT_PAINT, rings=2, segments=12, flat=0.28)
-        mirror_end(mb, mark_, p, hull)
+    style = str(getattr(p, 'panel_style', 'MIXED')).upper()
+    rows = max(3, min(9, int(3 + count * 0.22)))
+    cols = max(2, min(6, int(2 + count * 0.18)))
+    t0, t1 = 0.13, 0.87
+    span = (t1 - t0) / rows
+    th_span = 2.6 / cols
+    made = 0
+    for r in range(rows):
+        t_mid = t0 + (r + 0.5) * span
+        dt = span * rng.float(0.58, 0.84)
+        for c in range(cols):
+            if made >= count:
+                break
+            theta = -1.3 + (c + 0.5) * th_span + rng.spread(0.05)
+            dth = th_span * rng.float(0.48, 0.78)
+            kind = style
+            if style == 'MIXED':
+                kind = 'FRAME' if rng.bool(0.62) else 'RAISED'
+            lift = unit * (0.005 + 0.015 * max(0.05, lift_scale)) * rng.float(0.7, 1.3)
+            mat = MAT_PAINT if rng.bool(0.55) else (MAT_DARK if rng.bool(0.55) else MAT_ACCENT)
+            if not grid(hull, p).claim(t_mid, theta, dt * 0.55, dth * 0.55):
+                continue
+            mark_ = mirror_begin(mb)
+            if kind == 'FRAME':
+                add_inset_panel(mb, hull, t_mid, theta, dt, dth, lift, mat_top=mat,
+                                mat_frame=MAT_PAINT if rng.bool(0.5) else MAT_DARK,
+                                frame=rng.float(0.14, 0.26), bolts=rng.bool(0.55))
+            else:
+                add_raised_patch(mb, hull, t_mid, theta, dt, dth, lift, mat_top=mat,
+                                 rows=2, cols=2, inset=0.16)
+            # a service hatch on some plates keeps the grid from reading as tiles
+            if rng.bool(0.28):
+                ht = clamp(t_mid + rng.spread(dt * 0.22), 0.03, 0.97)
+                hth = theta + rng.spread(dth * 0.22)
+                pos, tan, nrm, bi = surface_frame(hull, ht, hth, lift=lift)
+                rr = min(dt * 0.30 * hull.L, dth * 0.30 * max(hull.HW, hull.HH))
+                torus_ring(mb, pos, nrm, tan, bi, rr, rr * 0.20, mat=MAT_DARK,
+                           seg_u=12, seg_v=5)
+                add_dome(mb, add(pos, mul(nrm, rr * 0.02)), (tan, bi, nrm), rr * 0.78,
+                         mat=MAT_PAINT, rings=2, segments=12, flat=0.30)
+            mirror_end(mb, mark_, p, hull)
+            made += 1
+
 
 def add_greebles(mb, hull, p, rng):
     count = max(0, min(2000, int(p.greeble_amount * 18)))
@@ -693,11 +815,26 @@ def add_greebles(mb, hull, p, rng):
     scale = float(p.greeble_scale)
     lift_scale = max(0.0, float(getattr(p, 'greeble_lift', 1.0)))
     unit0 = min(hull.HW, hull.HH)
+    # cluster the machinery where a real ship keeps it: engine bay, hangar,
+    # the mid service spine and the sensor deck.  Sparse everywhere else is
+    # what gives the hull its clean/dense rhythm.
+    cluster = max(0.0, min(1.0, float(getattr(p, 'greeble_cluster', 0.7))))
+    ncl = 3 if count > 40 else 2
+    centres = []
+    for k, base in enumerate((0.87, 0.63, 0.43, 0.19)[:ncl]):
+        centres.append((clamp(base + rng.spread(0.05), 0.10, 0.93),
+                        off_centre(rng.spread(0.95), 0.28)))
     for i in range(count):
-        t = rng.float(0.10, 0.86)
-        theta = off_centre(rng.float(-1.30, 1.30), 0.14)
+        clustered = bool(centres) and rng.float(0.0, 1.0) < cluster
+        if clustered:
+            ct, cth = centres[rng.int(0, len(centres) - 1)]
+            t = clamp(ct + rng.spread(0.055), 0.08, 0.93)
+            theta = off_centre(cth + rng.spread(0.42), 0.2)
+        else:
+            t = rng.float(0.10, 0.86)
+            theta = off_centre(rng.float(-1.30, 1.30), 0.14)
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
-        unit = unit0 * 0.045 * scale
+        unit = unit0 * 0.045 * scale * (0.82 if clustered else 1.0)
         foot_t = (unit * 2.0) / max(hull.L, 0.1)
         foot_th = (unit * 2.0) / max(hull.HW, 0.1)
         if blocked(p, hull, t, theta, 0.01, 0.08):

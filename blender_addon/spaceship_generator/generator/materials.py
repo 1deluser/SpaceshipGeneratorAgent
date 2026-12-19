@@ -11,8 +11,9 @@ MAT_DARK = 3
 MAT_GLASS = 4
 MAT_GLOW = 5
 
-SLOT_NAMES = ("Hull", "Paint", "Accent", "Details", "Canopy", "Thrust")
-MATERIAL_NAMES = ("SG Hull", "SG Paint", "SG Accent", "SG Details", "SG Canopy", "SG Thrust")
+SLOT_NAMES = ("Hull", "Paint", "Accent", "Details", "Canopy", "Thrust", "Cable")
+MATERIAL_NAMES = ("SG Hull", "SG Paint", "SG Accent", "SG Details", "SG Canopy",
+                  "SG Thrust", "SG Cable")
 
 
 def _socket(collection, names, default=None):
@@ -222,6 +223,21 @@ def build_materials(p):
     _set(bsdf, ('Emission Strength',), 3.5)
     mats.append(thrust)
 
+    # cables: flexible, matte, colour set by the user
+    cable, nt = _new_material(MATERIAL_NAMES[6])
+    _group_node(nt, p)
+    bsdf = _principled(nt)
+    col = tuple(float(c) for c in getattr(p, 'cable_color', (0.05, 0.05, 0.06)))
+    _set(bsdf, ('Base Color',), col + (1.0,))
+    _set(bsdf, ('Metallic',), 0.05)
+    _set(bsdf, ('Roughness',), 0.62)
+    mats.append(cable)
+
     for i, m in enumerate(mats):
-        m.diffuse_color = (0.5, 0.55, 0.6, 1.0) if i != 5 else tuple(p.thrust_color) + (1.0,)
+        if i == 5:
+            m.diffuse_color = tuple(p.thrust_color) + (1.0,)
+        elif i == 6:
+            m.diffuse_color = tuple(float(c) for c in getattr(p, 'cable_color', (0.05, 0.05, 0.06))) + (1.0,)
+        else:
+            m.diffuse_color = (0.5, 0.55, 0.6, 1.0)
     return mats

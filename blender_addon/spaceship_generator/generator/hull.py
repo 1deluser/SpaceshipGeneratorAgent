@@ -7,7 +7,7 @@ from .mesh import (
 )
 from .rng import Rng, clamp, smoothstep
 
-MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW = range(6)
+MAT_MAIN, MAT_PAINT, MAT_ACCENT, MAT_DARK, MAT_GLASS, MAT_GLOW, MAT_CABLE = range(7)
 
 TAU = math.pi * 2.0
 
@@ -307,8 +307,53 @@ class Hull:
 
         if include_paint:
             self._paint(mb)
+        self._trim_bands(mb)
         self._panel_lines(mb)
         self._blisters(mb)
+
+    def _trim_bands(self, mb):
+        """Raised structural frames around the hull.
+
+        A smooth loft never reads as built hardware on its own: real hull art
+        breaks it with a handful of thick, chamfered structural bands.  Each
+        band is a small loft of its own - flat top, bevelled shoulders - so the
+        edge catches a highlight instead of ending in a hard step.
+        """
+        strength = float(getattr(self.p, 'trim_bands', 1.0))
+        if strength <= 0.01:
+            return
+        ts = []
+        if self.seg_count > 1:
+            for k in range(1, self.seg_count):
+                ts.append(k / float(self.seg_count))
+        for base in (0.315, 0.63, 0.87):
+            if all(abs(base - s) > 0.055 for s in ts):
+                ts.append(base)
+        self.bands = list(ts)          # details avoid these strips
+        nf = self.facets()
+        R = nf if nf else self.radial
+        lift = (self.HW * 0.0075 + self.HH * 0.004) * strength
+        for t in ts:
+            if t <= 0.06 or t >= 0.94:
+                continue
+            w = 0.0065 + 0.0045 * strength
+            R = nf if nf else self.radial
+            # three separate strips (rise, crown, fall) so the creases stay
+            # crisp: shared vertices would smooth the chamfer into a bulge
+            strips = (((t - 2.0 * w, 0.0), (t - 1.15 * w, 0.55), (t - 0.85 * w, 1.0)),
+                      ((t - 0.85 * w, 1.0), (t + 0.85 * w, 1.0)),
+                      ((t + 0.85 * w, 1.0), (t + 1.15 * w, 0.55), (t + 2.0 * w, 0.0)))
+            for strip in strips:
+                rows = []
+                for (tt, f) in strip:
+                    row = []
+                    for j in range(R):
+                        th = (j / R) * TAU
+                        row.append(self.point(tt, th,
+                                              offset=self.sagitta(tt) + lift * f
+                                              + 0.0012))
+                    rows.append(row)
+                mb.add_quad_grid(rows, mat=MAT_MAIN, smooth=not nf, close_v=True)
 
     def _panel_lines(self, mb):
         """Engraved plate seams: the single strongest "hard surface" cue.

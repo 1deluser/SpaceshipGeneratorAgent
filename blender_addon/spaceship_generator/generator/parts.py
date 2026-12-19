@@ -168,22 +168,47 @@ def build_weapon(mb, hull, t, theta, kind, scale, tilt_deg, rng):
 
     if kind in ('TURRET', 'PD'):
         small = kind == 'PD'
-        r = u * (0.9 if small else 1.45)
-        add_dome(mb, base, (tan, bi, nrm), r, mat=MAT_DARK, rings=3, segments=16,
-                 flat=0.62)
-        head = add(base, mul(nrm, r * 0.55))
-        add_box(mb, head, (fwd, right, up), (u * (1.2 if small else 1.9),
-                                             u * (1.0 if small else 1.6),
-                                             u * (0.8 if small else 1.2)),
+        r = u * (0.95 if small else 1.5)
+        # rotating drum, with an armour ring where it meets the deck
+        add_dome(mb, base, (tan, bi, nrm), r, mat=MAT_DARK, rings=3, segments=18,
+                 flat=0.55)
+        torus_ring(mb, add(base, mul(nrm, r * 0.09)), nrm, tan, bi, r * 1.02,
+                   r * 0.12, mat=MAT_ACCENT, seg_u=18, seg_v=5)
+        head = add(base, mul(nrm, r * 0.50))
+        bw = u * (1.5 if small else 2.0)
+        bh = u * (1.0 if small else 1.35)
+        # turret body: a wide base block with a smaller cap on top
+        add_box(mb, head, (fwd, right, up), (bw * 0.95, bh, u * (0.9 if small else 1.15)),
                 mat=MAT_PAINT)
-        # armoured mantlet on the face of the head, barrels running through it
-        add_box(mb, add(head, mul(fwd, u * 0.55)), (fwd, right, up),
-                (u * 0.22, u * (1.1 if small else 1.7),
-                 u * (0.85 if small else 1.25)), mat=MAT_DARK)
+        add_box(mb, add(head, mul(up, u * 0.12)), (fwd, right, up),
+                (bw * 0.70, bh * 0.76, u * (0.48 if small else 0.60)), mat=MAT_MAIN)
+        # armoured mantlet on the face, barrels run through it
+        front = add(head, mul(fwd, bw * 0.52))
+        add_box(mb, front, (fwd, right, up), (u * 0.30, bh * 0.92,
+                                              u * (0.78 if small else 1.02)),
+                mat=MAT_DARK)
         for sgn in (-1.0, 1.0):
-            off = mul(right, sgn * u * (0.20 if small else 0.32))
-            _barrel(mb, add(head, add(off, mul(fwd, u * 0.4))), fwd,
-                    u * (2.4 if small else 3.8), u * 0.095, mat=MAT_DARK)
+            off = mul(right, sgn * bh * 0.27)
+            root = add(front, off)
+            length = u * (2.2 if small else 3.0)
+            _barrel(mb, root, fwd, length, u * (0.115 if small else 0.14),
+                    mat=MAT_DARK)
+            torus_ring(mb, add(root, mul(fwd, u * 0.34)), fwd, right, up,
+                       u * (0.19 if small else 0.23), u * 0.07, mat=MAT_ACCENT,
+                       seg_u=12, seg_v=4)
+            tip = add(root, mul(fwd, length))
+            torus_ring(mb, add(tip, mul(fwd, -u * 0.20)), fwd, right, up,
+                       u * (0.20 if small else 0.25), u * 0.08, mat=MAT_DARK,
+                       seg_u=12, seg_v=4)
+        # optics block with a lens, and a flexible feed from the drum
+        optic = add(head, add(mul(right, bh * 0.54), mul(up, u * 0.16)))
+        add_box(mb, optic, (fwd, right, up), (u * 0.72, u * 0.24, u * 0.42),
+                mat=MAT_DARK)
+        add_dome(mb, add(optic, mul(right, u * 0.13)), (fwd, up, right),
+                 u * 0.115, mat=MAT_GLOW, rings=2, segments=8, flat=0.6)
+        add_tube(mb, [add(head, add(mul(fwd, -bw * 0.45), mul(right, bh * 0.40))),
+                      add(base, add(mul(nrm, r * 0.30), mul(right, bh * 0.52)))],
+                 u * 0.095, mat=MAT_DARK, segments=6)
     elif kind == 'MISSILE':
         pod = add(base, mul(nrm, u * 0.45))
         add_box(mb, pod, (fwd, right, up), (u * 3.2, u * 2.0, u * 1.5), mat=MAT_MAIN)

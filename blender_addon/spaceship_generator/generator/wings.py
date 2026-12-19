@@ -20,7 +20,7 @@ def _ring_profile(profile_n):
 
 def wing_rings(span, chord, sweep=33.0, dihedral=4.0, thickness=0.14,
                chord_ratio=0.42, seed=1, sections=8, profile_n=7,
-               winglet=0.0, camber=0.02):
+               winglet=0.0, camber=0.02, root_glove=0.55):
     """Returns (rings, ring_u) in wing-local space: span +X, chord +Y, up +Z."""
     rng = Rng(int(seed) * 104729 + 17)
     sweep = sweep + rng.spread(6.0)
@@ -38,7 +38,11 @@ def wing_rings(span, chord, sweep=33.0, dihedral=4.0, thickness=0.14,
     for s in range(sections + 1):
         u = s / sections
         chord_u = chord * lerp(1.0, chord_ratio, u ** 0.85)
-        thick = thickness * 1.55 * lerp(1.0, 0.42, u ** 1.4) * chord_u
+        # root glove: a fairing-thick section at the hull junction, so the wing
+        # grows out of the hull instead of being a sheet pushed into it
+        glove = 1.0 + root_glove * max(0.0, 1.0 - u / 0.30) ** 1.6
+        chord_u *= 1.0 + 0.10 * (glove - 1.0)
+        thick = thickness * 1.55 * lerp(1.0, 0.42, u ** 1.4) * chord_u * glove
         chord_u *= lerp(1.0, 0.70, smoothstep(clamp01((u - 0.80) / 0.20)))
         le_y = chord_u * 0.5 - sweep_slope * span * u + tip_rake * span * u * u
         span_pos = span * u

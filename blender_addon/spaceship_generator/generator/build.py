@@ -280,6 +280,7 @@ def build_geometry(p):
     if detail_on:
         if float(p.pipes_amount) > 0:
             details.add_pipes(mb, hull, p, rng)
+        details.add_cables(mb, hull, p, rng)
         details.add_greebles(mb, hull, p, rng)
         details.add_panels(mb, hull, p, rng)
         details.add_antennas(mb, hull, p, rng, 1 if q != 'low' else 0)

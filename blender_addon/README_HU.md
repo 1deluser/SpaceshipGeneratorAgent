@@ -167,6 +167,53 @@ számát is skálázza). Egy generálás tipikusan 0,15–0,3 másodperc.
 
 ## Változások
 
+### v1.7.0 — tiszta kabin, vezetett csövek, kábelek
+
+- **Kabin javítás.** Kikerült a két keresztmerevítő rúd az üvegből és a kabin
+  elé/ala parkolt lemez — a pilótafülke most egyetlen tiszta buborék, a
+  gumitömítés-gyűrűvel.
+- **Csövek új vonalvezetéssel.** A girbe-gurba, szinuszos csövek helyett
+  mérnöki útvonal: fitting a bőrön → felfutás → **hosszú egyenes szakasz** →
+  **90°-os kanyarok** (`90° Bends` csúszka, 0–3) → lefutás és újra érintkezés a
+  hajótesttel. A cső végig állandó magasságban követi a (görbült) felületet, a
+  konzolok pedig ténylegesen a testhez rögzítik.
+- **Kábelek (új elemcsalád).** `Cables` szekció: `Amount`, `Thickness`,
+  `Color`. A kábelek random helyre kerülnek, de **végig a felületen fekszenek**
+  (a cső sugara a stand-off), bilincsekkel rögzítve; saját anyaguk van
+  (`SG Cable`), aminek a színét a `Color` csúszka állítja.
+- **Panelek árnyékvonala.** A lemezek alatt sötét perem fut ki, így a panel
+  valódi lemeznek látszik, nem a felületre ragasztott foltnak.
+- **Alapértékek:** `Pipes Amount` 1 → 3, `Pipe Radius` 1.2, `Panel Protrusion`
+  1.35, `Cable Thickness` 1.2.
+
+### v1.6.0 „Overhaul 3” — felületi nyelv: övgyűrűk, keretezett panelek, klaszterek
+
+![Overhaul 3](previews/v160_overhaul3.png)
+
+- **Strukturális övgyűrűk (`Trim Bands`).** A törzs mostantól 3–5 vastag,
+  letört élű szerkezeti övet kap (a modulhatárokon és fix állomásokon). Minden öv
+  három külön csíkra bontva épül (emelkedő letörés, korona, lefutó letörés), ezért
+  az élek **élesek** maradnak, nem olvadnak el a simított árnyalásban. Ez az a
+  részlet, amitől a loftolt törzs összeszerelt szerkezetnek látszik.
+- **Keretezett, süllyesztett panelek (`Panel Style`).** Új panelmotívum: emelt
+  keret + alacsonyabban fekvő belső lemez + sarok-csavarok. A `Panel Style`
+  csúszkával váltható: *Framed inset* / *Raised plate* / *Mixed*.
+- **Rácsos panelkiosztás.** A panelek már nem véletlenszerűen szóródnak, hanem
+  sorokba és oszlopokba rendeződnek (a törzs hossza mentén 3–9 sor, körben 2–6
+  oszlop, következetes hézagokkal) — ez adja a „tervezett" lemezelést.
+  A panelek és a greeble-ök automatikusan kikerülik az övgyűrűket.
+- **Klaszterezett greeble-ök (`Clustering`).** A gépezet oda kerül, ahol egy
+  valódi hajón van: hajtóműgondola, hangár, középső szervizgerinc, szenzordek.
+  A `Clustering` csúszkával 0 (egyenletes) és 1 (csoportos) között állítható —
+  a sűrű/üres ritmus az, ami a „AI-szerű" hatást megszünteti.
+- **Szárny-gyökér fairing.** A szárny gyökere megvastagodik és hosszabb lesz
+  („root glove"), így a szárny a törzsből nő ki, nem bele van dugva.
+- **Új torony-modell.** Forgó dob + páncélozott test + homloklemez (mantlet),
+  csőgallérral és csőszájfékkel, oldalsó optikával és lőszer-adagoló csővel
+  (TURRET és PD méretben).
+- **Mérve:** 45 véletlen konfiguráció hiba nélkül, 16 655 – 31 003 poligon;
+  részlet-tükörszimmetria 99,2–100 %.
+
 ### v1.5.0 „Overhaul 2” — illesztés, foglaltsági rács, sok új változat
 
 - **Felületi foglaltsági rács (`SurfaceGrid`).** Minden felületi elem — panel,
