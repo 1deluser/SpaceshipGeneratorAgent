@@ -51,7 +51,7 @@ def mount_pad(mb, hull, t, theta, radius, mat=MAT_DARK, height=0.35):
     add_dome(mb, add(pos, mul(nrm, -radius * 0.14)), (tan, bi, nrm), radius * 1.32,
              mat=mat, rings=2, segments=16, flat=0.13, cap=False)
     add_dome(mb, add(pos, mul(nrm, -radius * 0.07)), (tan, bi, nrm), radius,
-             mat=mat, rings=3, segments=16, flat=height, cap=False)
+             mat=mat, rings=3, segments=16, flat=height, cap=True)
 
 
 def add_raised_patch(mb, hull, t, theta, dt, dth, lift, mat_top=MAT_PAINT,
@@ -195,8 +195,11 @@ def add_tube(mb, path, radius, mat=MAT_DARK, segments=10, cap=True, smooth=True)
 
 
 def add_dome(mb, center, axes, radius, mat=MAT_MAIN, rings=5, segments=12, flat=0.55,
-             smooth=True, cap=True):
+             smooth=True, cap=True, stretch=(1.0, 1.0)):
     ax, ay, az = axes
+    # stretch makes the dome elliptical in its own plane: an elongated blister
+    # that follows the hull flow instead of a glued-on hemisphere
+    rr_ax, rr_ay = float(stretch[0]), float(stretch[1])
     grid = []
     for i in range(rings + 1):
         u = i / rings
@@ -206,7 +209,8 @@ def add_dome(mb, center, axes, radius, mat=MAT_MAIN, rings=5, segments=12, flat=
         row = []
         for j in range(segments):
             a = (j / segments) * TAU
-            row.append(add(center, add(mul(ax, math.cos(a) * rr), add(mul(ay, math.sin(a) * rr), mul(az, hh)))))
+            row.append(add(center, add(mul(ax, math.cos(a) * rr * rr_ax),
+                                       add(mul(ay, math.sin(a) * rr * rr_ay), mul(az, hh)))))
         grid.append(row)
     verts = [v for row in grid for v in row]
     faces = []
@@ -603,7 +607,7 @@ def add_light_strips(mb, hull, p, rng):
         mirror_end(mb, mark_, p, hull)
 
 # ---------------------------------------------------------------------- pipes --
-def _pipe_route(hull, t0, theta0, length, standoff, bends, rng):
+def _pipe_route(hull, t0, theta0, length, standoff, bends, rng, transverse=False):
     """Routed pipe: riser out of a fitting, straight runs, square elbows, drop.
 
     Industrial pipework does not wiggle - it leaves a fitting, runs dead
@@ -617,33 +621,57 @@ def _pipe_route(hull, t0, theta0, length, standoff, bends, rng):
 
     def emit(t, th, h):
         tt = clamp(t, 0.03, 0.97)
+        th = clamp(th, -1.30, 1.30)
         pts.append(hull.surface_point(tt, th, lift=h))
         params.append((tt, th, h))
 
     # 1. riser: climbs out of the fitting on the skin
-    for k in range(4):
-        f = k / 3.0
-        emit(t0, theta0, standoff * (f ** 1.5))
+    for k in range(3):
+        emit(t0, theta0, standoff * ((k / 2.0) ** 1.4))
     t, th = t0, theta0
-    # 2. straight runs, each pair joined by a square elbow
     nturns = max(0, min(3, int(bends)))
-    seg = max(0.03, length / (nturns + 1))
+    seg = max(0.02, length / (nturns + 1))
+    # equal arc length in both parameters: dt=1 is the whole hull length, so a
+    # sideways step needs d_theta = dt * L / HW to keep the elbows square
+    # a sideways step is only ever a short jog at an elbow, so it stays a
+    # detail on the flank instead of wrapping the whole hull
+    dth_per_t = 0.85
     side = 1.0 if rng.bool(0.5) else -1.0
-    # headings: along the hull, then sideways, then back - a clean staircase
-    headings = [(1.0, 0.0), (0.0, side), (-1.0, 0.0), (0.0, -side)]
+    if transverse:
+        headings = [(0.0, side), (1.0, 0.0), (0.0, -side), (-1.0, 0.0)]
+    else:
+        headings = [(1.0, 0.0), (0.0, side), (-1.0, 0.0), (0.0, -side)]
     for i in range(nturns + 1):
         ht, hth = headings[i % len(headings)]
-        steps = 3
-        for k in range(1, steps + 1):
-            f = k / steps
-            t = clamp(t + ht * seg * f, 0.04, 0.95)
-            th = th + hth * seg * f * 2.4
-            emit(t, th, standoff)
+        t_end = clamp(t + ht * seg, 0.05, 0.94)
+        th_end = th + hth * seg * dth_per_t
+        if abs(th_end) > 1.28:                       # never cross the centreline
+            th_end = math.copysign(1.28, th_end)
+        for k in (1, 2, 3):
+            f = k / 3.0
+            emit(t + (t_end - t) * f, th + (th_end - th) * f, standoff)
+        t, th = t_end, th_end
     # 3. drop back onto the skin
-    for k in range(1, 5):
-        f = k / 4.0
-        emit(t, th, standoff * max(0.0, 1.0 - f) ** 1.5)
+    for k in range(1, 4):
+        f = k / 3.0
+        emit(t, th, standoff * max(0.0, 1.0 - f) ** 1.4)
     return pts, params
+
+
+def _pipe_saddle(mb, hull, t, th, pt, r):
+    """A machined collar shoe: the pipe is clamped, not propped up on a post."""
+    base = hull.surface_point(t, th, lift=0.0)
+    _, tan, nrm, bi = surface_frame(hull, t, th)
+    gap = max(r * 0.4, dot(sub(pt, base), nrm))
+    # pedestal: wide, short block standing on the skin (not a thin rod)
+    add_box(mb, add(base, mul(nrm, gap * 0.5)), (tan, bi, nrm),
+            (r * 2.6, r * 2.2, gap * 1.02), mat=MAT_DARK)
+    # two clamp halves hugging the pipe
+    d = normalize(sub(pt, base))
+    for k in (-1.0, 1.0):
+        c = add(pt, mul(nrm, -gap * 0.55))
+        add_box(mb, add(c, mul(tan, k * r * 0.0)), (tan, bi, nrm),
+                (r * 3.0, r * 0.42, gap * 0.9), mat=MAT_DARK)
 
 
 def add_pipes(mb, hull, p, rng):
@@ -660,12 +688,14 @@ def add_pipes(mb, hull, p, rng):
             kind = ('TUBES', 'EXHAUST', 'HOSES', 'GRILLES')[i % 4]
         tries = 0
         while True:
-            theta0 = off_centre(rng.float(-1.25, 1.25), 0.22)
-            t0 = 0.20 + rng.float(0.0, 0.34)
+            # flanks and upper flanks only: a pipe running along the dorsal
+            # centreline reads as a hand rail, which is what it must not be
+            theta0 = off_centre(rng.float(0.32, 1.16) * (1.0 if rng.bool(0.5) else -1.0), 0.30)
+            t0 = 0.16 + rng.float(0.0, 0.42)
             tries += 1
             if not blocked(p, hull, t0, theta0, pad_t=0.02, pad_th=0.2) or tries > 24:
                 break
-        length = max(0.05, float(p.pipes_length) * (0.16 + rng.float(0.0, 0.20)))
+        length = max(0.05, float(p.pipes_length) * (0.24 + rng.float(0.0, 0.26)))
         mark_ = mirror_begin(mb)
 
         if kind == 'GRILLES':
@@ -677,32 +707,72 @@ def add_pipes(mb, hull, p, rng):
 
         thin = kind == 'HOSES'
         r = radius * (0.85 if thin else 1.0)
-        standoff = radius * (1.5 + 1.3 * abs(protrude)) * (0.9 if thin else 1.0)
+        # tight to the skin: a pipe lying on the hull, not floating above it
+        standoff = radius * (1.15 + 0.9 * abs(protrude)) * (0.85 if thin else 1.0)
+        # hoses hang in short transverse loops, rigid pipes run lengthwise
+        transverse = thin
+        if transverse:
+            length *= 0.55
         pts, params = _pipe_route(hull, t0, theta0, length, standoff,
-                                  min(bends, 1) if thin else bends, rng)
+                                  min(bends, 1) if thin else bends, rng,
+                                  transverse=transverse)
+        # a long run must not plough through the canopy or a trim band
+        if any(blocked(p, hull, tp, thp, pad_t=0.0, pad_th=0.08)
+               for tp, thp, _h in params[3:-3]):
+            continue
         mat = MAT_DARK if thin else [MAT_DARK, MAT_ACCENT, MAT_DARK][rng.int(0, 2)]
         add_tube(mb, pts, r, mat=mat, segments=10, cap=True)
-        # end fittings where the pipe meets the skin
+        # companion lines: pipework runs in bundles on a real hull, so hang
+        # thinner lines off the main one and bind them at both ends
+        companions = rng.int(0, 2)
+        dth = (r * 2.3) / max(hull.HW, 0.1)
+        for ci in range(companions):
+            cth = (1.0 if ci % 2 == 0 else -1.0) * dth * ((ci // 2) + 1)
+            cpts = []
+            for tp, thp, hp in params:
+                cpts.append(hull.surface_point(tp, clamp(thp + cth, -1.28, 1.28),
+                                               lift=hp * 0.85))
+            add_tube(mb, cpts, r * 0.55, mat=MAT_DARK, segments=8, cap=True)
+            # small junction collars along the companion line
+            for k in (len(cpts) // 3, 2 * len(cpts) // 3):
+                torus_ring(mb, cpts[k], normalize(sub(cpts[k + 1], cpts[k - 1])),
+                           (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), r * 1.15, r * 0.28,
+                           mat=MAT_PAINT, seg_u=8, seg_v=4)
+            if companions > 0:
+                pass
+        # manifolds: a machined block that gathers the bundle at each end
+        if companions:
+            for idx, other in ((0, 1), (-1, -2)):
+                d = normalize(sub(pts[idx], pts[other]))
+                t_e, th_e, _ = params[idx if idx >= 0 else len(params) - 1]
+                bpos, btan, bnrm, bbi = surface_frame(hull, t_e, th_e)
+                span = abs(dth) * (companions + 1) * 1.15
+                add_box(mb, add(bpos, mul(bnrm, r * 1.9)), (btan, bbi, bnrm),
+                        (r * 3.6, span * hull.HW * 1.1, r * 3.4), mat=MAT_DARK)
+        # end fittings: flange plate + collar where the pipe meets the skin
         for idx, other in ((0, 1), (-1, -2)):
             d = normalize(sub(pts[idx], pts[other]))
+            t_f, th_f, _ = params[idx if idx >= 0 else len(params) - 1]
+            base = hull.surface_point(t_f, th_f, lift=0.0)
+            _, tan_f, nrm_f, bi_f = surface_frame(hull, t_f, th_f)
+            add_box(mb, add(base, mul(nrm_f, r * 0.12)), (tan_f, bi_f, nrm_f),
+                    (r * 4.6, r * 4.6, r * 0.30), mat=MAT_DARK)
             torus_ring(mb, pts[idx], d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
-                       r * 2.1, r * 0.75, mat=MAT_DARK, seg_u=12, seg_v=5)
+                       r * 1.95, r * 0.62, mat=MAT_DARK, seg_u=12, seg_v=5)
         if kind == 'EXHAUST':
             mid = pts[len(pts) // 2]
             d = normalize(sub(pts[len(pts) // 2 + 1], pts[len(pts) // 2 - 1]))
             torus_ring(mb, mid, d, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0),
                        r * 1.5, r * 0.5, mat=MAT_GLOW, seg_u=12, seg_v=4)
-        # brackets: the run is clipped to the hull, so it never floats
-        for k in range(2, len(pts) - 2, 4):
-            t_p, th_p, h_p = params[k]
-            if h_p < standoff * 0.55:
-                continue
-            base = hull.surface_point(t_p, th_p, lift=0.0)
-            add_tube(mb, [base, pts[k]], r * 0.42, mat=MAT_DARK, segments=6,
-                     cap=False)
-            torus_ring(mb, pts[k], normalize(sub(pts[k + 1], pts[k - 1])),
-                       (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), r * 1.45, r * 0.34,
-                       mat=MAT_DARK, seg_u=8, seg_v=4)
+        # saddles: two or three collars, so the run is clamped instead of caged
+        n_pts = len(pts)
+        cand = [3, n_pts // 2, n_pts - 4]
+        for k in cand:
+            if 1 < k < n_pts - 1:
+                t_p, th_p, h_p = params[k]
+                if h_p < standoff * 0.5:
+                    continue
+                _pipe_saddle(mb, hull, t_p, th_p, pts[k], r)
         mirror_end(mb, mark_, p, hull)
 
 
@@ -875,63 +945,138 @@ def add_greebles(mb, hull, p, rng):
                 f = (k + 0.5) / n - 0.5
                 c = add(add(pos, mul(bi, f * sy * 0.8)), mul(nrm, sz * 0.5))
                 add_box(mb, c, (tan, bi, nrm), (sx * 1.4, sy * 0.12, sz), mat=MAT_DARK)
+        # companion detail: machinery arrives in sets, so hang one or two small
+        # satellites off the main unit instead of leaving it alone
+        for _k in range(rng.int(0, 2)):
+            sgn = 1.0 if rng.bool(0.5) else -1.0
+            t_c = clamp(t + sgn * (foot_t + (unit * 1.6) / max(hull.L, 0.1)), 0.05, 0.95)
+            th_c = theta + rng.spread(foot_th * 1.2)
+            if blocked(p, hull, t_c, th_c, 0.008, 0.06):
+                continue
+            if not grid(hull, p).claim(t_c, th_c, foot_t * 0.9, foot_th * 0.9):
+                continue
+            cpos, ctan, cnrm, cbi = surface_frame(hull, t_c, th_c)
+            cs = unit * rng.float(0.35, 0.8)
+            csz = cs * rng.float(0.5, 1.2)
+            if rng.bool(0.45):
+                # small tank on a collar
+                torus_ring(mb, add(cpos, mul(cnrm, cs * 0.02)), cnrm, ctan, cbi,
+                           cs * 0.75, cs * 0.12, mat=MAT_DARK, seg_u=12, seg_v=4)
+                add_dome(mb, add(cpos, mul(cnrm, -cs * 0.1)), (ctan, cbi, cnrm),
+                         cs * 0.72, mat=MAT_PAINT, rings=3, segments=12, flat=0.85,
+                         stretch=(1.0, 1.35))
+                torus_ring(mb, add(cpos, mul(cnrm, cs * 0.30)), cnrm, ctan, cbi,
+                           cs * 0.73, cs * 0.13, mat=MAT_DARK, seg_u=12, seg_v=4)
+            elif rng.bool(0.5):
+                # small junction box with a cable stub
+                add_box(mb, add(cpos, mul(cnrm, csz * 0.5)), (ctan, cbi, cnrm),
+                        (cs * 1.5, cs * 1.1, csz), mat=MAT_DARK)
+                add_tube(mb, [add(cpos, mul(cnrm, csz * 0.9)),
+                              add(cpos, add(mul(cnrm, csz * 0.9),
+                                            add(mul(ctan, cs * 0.9), mul(cnrm, cs * 0.25))))],
+                         cs * 0.16, mat=MAT_DARK, segments=6)
+            else:
+                # stacked riser block
+                add_box(mb, add(cpos, mul(cnrm, csz * 0.45)), (ctan, cbi, cnrm),
+                        (cs * 1.8, cs * 0.9, csz * 0.9), mat=MAT_ACCENT)
+                add_box(mb, add(cpos, mul(cnrm, csz * 1.1)), (ctan, cbi, cnrm),
+                        (cs * 1.1, cs * 0.7, csz * 0.5), mat=MAT_DARK)
         mirror_end(mb, mark_, p, hull)
 
 # ------------------------------------------------------------ bumps & divots --
 def add_bumps(mb, hull, p, rng, count, bump=True):
     rand = float(getattr(p, 'bool_random', 0.5))
     lift_scale = max(0.0, float(getattr(p, 'bool_lift', 1.0)))
+    unit0 = min(hull.HW, hull.HH)
+    # blisters belong to structure: cluster them along the service spine and the
+    # engine bay instead of sprinkling marbles over the whole hull
+    ncl = 3
+    centres = []
+    for k, base in enumerate((0.86, 0.62, 0.34)):
+        centres.append((clamp(base + rng.spread(0.05), 0.10, 0.92),
+                        off_centre(rng.spread(1.0), 0.34)))
+    claimed = 0
     for i in range(count):
-        t = rng.float(0.08, 0.90)
-        theta = off_centre(rng.float(-1.30, 1.30), 0.13)
+        clustered = rng.float(0.0, 1.0) < 0.65
+        if clustered:
+            ct, cth = centres[rng.int(0, len(centres) - 1)]
+            t = clamp(ct + rng.spread(0.07), 0.08, 0.92)
+            theta = off_centre(cth + rng.spread(0.30), 0.24)
+        else:
+            t = rng.float(0.08, 0.90)
+            theta = off_centre(rng.float(-1.25, 1.25), 0.16)
         if rand > 0.001:
-            t = min(0.95, max(0.05, t + rng.spread(0.18 * rand)))
-        pos, tan, nrm, bi = surface_frame(hull, t, theta)
-        mark_ = mirror_begin(mb)
-        unit = min(hull.HW, hull.HH) * 0.05 * float(p.bool_scale) * (0.75 + 0.55 * rand)
-        kind = rng.float(0.0, 1.0)
+            t = min(0.95, max(0.05, t + rng.spread(0.10 * rand)))
+        unit = unit0 * 0.05 * float(p.bool_scale) * (0.8 + 0.5 * rand)
         if bump:
-            r = unit * rng.float(0.5, 1.0 + 0.9 * rand) * max(0.2, lift_scale)
-            mat = MAT_MAIN if rng.bool(0.6) else MAT_PAINT
-            if kind < 0.38:
-                # layered blister: collar, dome, cap
-                mount_pad(mb, hull, t, theta, r * 1.05, height=0.14)
-                add_dome(mb, add(pos, mul(nrm, -r * 0.10)), (tan, bi, nrm), r,
-                         mat=mat, rings=3, segments=14, flat=0.80)
-                add_dome(mb, add(pos, mul(nrm, r * 0.30)), (tan, bi, nrm), r * 0.55,
-                         mat=MAT_DARK, rings=2, segments=12, flat=0.55)
-            elif kind < 0.68:
-                # armoured plate blister: tapered box + dome
-                add_box(mb, add(pos, mul(nrm, r * 0.22)), (tan, bi, nrm),
-                        (r * 2.0, r * 1.6, r * 0.45), mat=MAT_DARK)
-                add_dome(mb, add(pos, mul(nrm, r * 0.35)), (tan, bi, nrm), r * 0.75,
-                         mat=mat, rings=3, segments=12, flat=0.75)
-            elif kind < 0.88:
-                # round hatch with bolts
-                torus_ring(mb, add(pos, mul(nrm, r * 0.06)), nrm, tan, bi, r,
-                           r * 0.22, mat=MAT_DARK, seg_u=16, seg_v=6)
-                add_dome(mb, add(pos, mul(nrm, r * 0.05)), (tan, bi, nrm), r * 0.86,
-                         mat=mat, rings=2, segments=14, flat=0.22)
-                for k in range(6):
-                    a = (k / 6.0) * TAU
-                    c = add(pos, add(mul(tan, math.cos(a) * r * 0.92),
-                                     mul(bi, math.sin(a) * r * 0.92)))
-                    add_box(mb, add(c, mul(nrm, r * 0.10)), (tan, bi, nrm),
-                            (r * 0.14, r * 0.14, r * 0.16), mat=MAT_ACCENT)
-            else:
-                # low dome with a scan strip
-                add_dome(mb, add(pos, mul(nrm, -r * 0.2)), (tan, bi, nrm), r * 1.15,
-                         mat=mat, rings=2, segments=16, flat=0.55)
-                add_box(mb, add(pos, mul(nrm, r * 0.18)), (tan, bi, nrm),
-                        (r * 0.5, r * 1.7, r * 0.10), mat=MAT_GLOW)
+            r = unit * rng.float(0.55, 1.05 + 0.7 * rand) * max(0.2, lift_scale)
         else:
             r = unit * rng.float(0.45, 0.9 + 0.8 * rand)
+        # keep blisters clear of each other: overlapping domes read as noise
+        foot_t = (r * 2.1) / max(hull.L, 0.1)
+        foot_th = (r * 2.1) / max(hull.HW, 0.1)
+        if blocked(p, hull, t, theta, 0.004, 0.05):
+            continue
+        if not grid(hull, p).claim(t + foot_t * 0.5, theta, foot_t, foot_th):
+            continue
+        claimed += 1
+        pos, tan, nrm, bi = surface_frame(hull, t, theta)
+        mark_ = mirror_begin(mb)
+        kind = rng.float(0.0, 1.0)
+        # every blister sits in a shallow machined collar, so it grows out of the
+        # plating instead of being glued on
+        if bump:
+            stretch = rng.float(1.15, 1.75)
+            mat = MAT_MAIN if rng.bool(0.6) else MAT_PAINT
+            if kind < 0.42:
+                # smooth faired blister: collar, elongated dome, cap plate
+                torus_ring(mb, add(pos, mul(nrm, r * 0.02)), nrm, tan, bi,
+                           r * 1.02, r * 0.14, mat=MAT_DARK, seg_u=16, seg_v=5)
+                add_dome(mb, add(pos, mul(nrm, -r * 0.16)), (tan, bi, nrm), r,
+                         mat=mat, rings=4, segments=16, flat=0.62,
+                         stretch=(stretch, 1.0))
+                add_box(mb, add(pos, mul(nrm, r * 0.36)), (tan, bi, nrm),
+                        (r * 0.9, r * 0.42, r * 0.09), mat=MAT_DARK)
+            elif kind < 0.70:
+                # armoured blister: a tapered block with a faired cap
+                add_box(mb, add(pos, mul(nrm, r * 0.18)), (tan, bi, nrm),
+                        (r * 1.9 * stretch, r * 1.35, r * 0.36), mat=MAT_DARK)
+                add_box(mb, add(pos, mul(nrm, r * 0.34)), (tan, bi, nrm),
+                        (r * 1.55 * stretch, r * 1.05, r * 0.16), mat=mat)
+                add_dome(mb, add(pos, mul(nrm, r * 0.30)), (tan, bi, nrm), r * 0.55,
+                         mat=mat, rings=3, segments=14, flat=0.55,
+                         stretch=(stretch, 1.0))
+            elif kind < 0.88:
+                # round hatch with bolts in a recessed ring
+                torus_ring(mb, add(pos, mul(nrm, r * 0.04)), nrm, tan, bi, r,
+                           r * 0.20, mat=MAT_DARK, seg_u=18, seg_v=6)
+                add_dome(mb, add(pos, mul(nrm, -r * 0.04)), (tan, bi, nrm), r * 0.84,
+                         mat=mat, rings=3, segments=16, flat=0.26)
+                add_box(mb, add(pos, mul(nrm, r * 0.16)), (tan, bi, nrm),
+                        (r * 1.15, r * 0.13, r * 0.10), mat=MAT_ACCENT)
+                for k in range(8):
+                    a = (k / 8.0) * TAU
+                    c = add(pos, add(mul(tan, math.cos(a) * r * 0.94),
+                                     mul(bi, math.sin(a) * r * 0.94)))
+                    add_dome(mb, add(c, mul(nrm, r * 0.06)), (tan, bi, nrm), r * 0.09,
+                             mat=MAT_ACCENT, rings=1, segments=6, flat=0.8)
+            else:
+                # low fairing with a scan strip along its spine
+                torus_ring(mb, add(pos, mul(nrm, r * 0.01)), nrm, tan, bi,
+                           r * 1.1, r * 0.10, mat=MAT_DARK, seg_u=16, seg_v=4)
+                add_dome(mb, add(pos, mul(nrm, -r * 0.22)), (tan, bi, nrm), r * 1.1,
+                         mat=mat, rings=3, segments=16, flat=0.46,
+                         stretch=(stretch * 1.2, 1.0))
+                add_box(mb, add(pos, mul(nrm, r * 0.14)), (tan, bi, nrm),
+                        (r * 2.0 * stretch, r * 0.18, r * 0.06), mat=MAT_GLOW)
+        else:
             # crater: recessed dark disc, layered rim, inner grate
             ring = []
-            seg = 14
+            seg = 16
             for j in range(seg):
                 a = (j / seg) * TAU
-                ring.append(add(pos, add(mul(tan, math.cos(a) * r), mul(bi, math.sin(a) * r))))
+                ring.append(add(pos, add(mul(tan, math.cos(a) * r),
+                                         mul(bi, math.sin(a) * r))))
             mb.add_convex_fan(ring, mat=MAT_DARK, smooth=False, flip=False,
                               cap_center=add(pos, mul(nrm, -r * 0.30)))
             torus_ring(mb, pos, nrm, tan, bi, r * 1.04, r * 0.24, mat=MAT_PAINT)
@@ -958,22 +1103,86 @@ def torus_ring(mb, center, nrm, ax, ay, major, minor, mat=MAT_PAINT, seg_u=14, s
 
 # ------------------------------------------------------------------- antennas --
 def add_antennas(mb, hull, p, rng, count):
+    """Sensor masts: a stepped base, a braced mast and a real instrument head.
+
+    A bare vertical rod with a marble on top reads as a fence post, so every
+    mast gets a machined pedestal, tripod bracing and a sensor head (either a
+    scanned arm with a whip or a dish on a yoke).
+    """
+    unit = min(hull.HW, hull.HH)
     for i in range(count):
         t = rng.float(0.30, 0.72)
         theta = off_centre(math.pi * 0.5 + rng.spread(1.2), 0.30)
         if blocked(p, hull, t, theta, pad_t=0.03, pad_th=0.3):
             t = clamp(t + 0.18, 0.1, 0.9)
         pos, tan, nrm, bi = surface_frame(hull, t, theta)
-        if not grid(hull, p).claim(t, theta, 0.02, 0.16):
+        if not grid(hull, p).claim(t, theta, 0.035, 0.22):
             continue
         mark_ = mirror_begin(mb)
-        mount_pad(mb, hull, t, theta, hull.HW * 0.07, mat=MAT_DARK, height=0.25)
-        h = hull.L * rng.float(0.05, 0.12)
+        h = hull.L * rng.float(0.055, 0.105)
         base = add(pos, mul(nrm, 0.002))
-        tip = add(base, mul(nrm, h))
-        add_tube(mb, [base, add(base, mul(nrm, h * 0.5)), tip], hull.HW * 0.014,
-                 mat=MAT_DARK, segments=6)
-        add_dome(mb, add(tip, mul(nrm, -0.004)), (tan, bi, nrm), hull.HW * 0.045,
-                 mat=MAT_PAINT, rings=3, segments=10, flat=0.5)
-        mirror_end(mb, mark_, p, hull)
+        mount_pad(mb, hull, t, theta, unit * 0.13, mat=MAT_DARK, height=0.22)
 
+        # stepped pedestal: wide collar, then a narrower trunk box
+        add_box(mb, add(base, mul(nrm, h * 0.030)), (tan, bi, nrm),
+                (unit * 0.20, unit * 0.20, h * 0.060), mat=MAT_PAINT)
+        add_box(mb, add(base, mul(nrm, h * 0.085)), (tan, bi, nrm),
+                (unit * 0.13, unit * 0.13, h * 0.075), mat=MAT_DARK)
+
+        # tripod bracing from the collar up the lower mast
+        top_brace = add(base, mul(nrm, h * 0.52))
+        for a in range(3):
+            ang = (a / 3.0) * TAU + 0.45
+            foot = add(add(base, mul(nrm, h * 0.02)),
+                       add(mul(tan, math.cos(ang) * unit * 0.155),
+                           mul(bi, math.sin(ang) * unit * 0.155)))
+            add_tube(mb, [foot, top_brace], unit * 0.0085, mat=MAT_DARK,
+                     segments=5, cap=True)
+
+        # tapered mast: thick lower section, thin upper section
+        add_tube(mb, [add(base, mul(nrm, h * 0.10)), top_brace],
+                 unit * 0.020, mat=MAT_DARK, segments=8)
+        add_tube(mb, [top_brace, add(base, mul(nrm, h * 0.92))],
+                 unit * 0.011, mat=MAT_PAINT, segments=8)
+        # ring collars where the sections join
+        for f in (0.52, 0.72):
+            torus_ring(mb, add(base, mul(nrm, h * f)), nrm, tan, bi,
+                       unit * 0.020, unit * 0.006, mat=MAT_DARK,
+                       seg_u=10, seg_v=4)
+
+        head = add(base, mul(nrm, h * 0.92))
+        if rng.bool(0.55):
+            # sensor arm with a scanning head, plus a thin whip
+            arm = add(head, add(mul(tan, unit * 0.20), mul(nrm, -h * 0.05)))
+            add_tube(mb, [head, add(head, mul(tan, unit * 0.07)), arm],
+                     unit * 0.010, mat=MAT_DARK, segments=6)
+            add_dome(mb, arm, (tan, bi, nrm), unit * 0.040, mat=MAT_PAINT,
+                     rings=3, segments=12, flat=0.62)
+            torus_ring(mb, add(arm, mul(nrm, -unit * 0.012)), nrm, tan, bi,
+                       unit * 0.030, unit * 0.008, mat=MAT_DARK, seg_u=10, seg_v=4)
+            add_tube(mb, [head, add(head, mul(nrm, h * 0.30))],
+                     unit * 0.0045, mat=MAT_DARK, segments=4, cap=True)
+        else:
+            # dish on a yoke
+            yoke = add(base, mul(nrm, h * 0.80))
+            add_tube(mb, [add(base, mul(nrm, h * 0.55)), yoke],
+                     unit * 0.014, mat=MAT_DARK, segments=6)
+            for sgn in (-1.0, 1.0):
+                add_box(mb, add(yoke, mul(bi, sgn * unit * 0.05)),
+                        (tan, bi, nrm), (unit * 0.020, unit * 0.016, unit * 0.10),
+                        mat=MAT_DARK)
+            dish_c = add(yoke, add(mul(nrm, unit * 0.065), mul(tan, unit * 0.01)))
+            add_dome(mb, add(dish_c, mul(nrm, -unit * 0.030)), (tan, bi, nrm),
+                     unit * 0.115, mat=MAT_PAINT, rings=4, segments=16, flat=0.40)
+            torus_ring(mb, dish_c, nrm, tan, bi, unit * 0.113, unit * 0.010,
+                       mat=MAT_DARK, seg_u=16, seg_v=4)
+            # feed horn on a tripod over the dish
+            horn = add(dish_c, mul(nrm, unit * 0.085))
+            for a in range(3):
+                ang = (a / 3.0) * TAU
+                rim = add(dish_c, add(mul(tan, math.cos(ang) * unit * 0.10),
+                                      mul(bi, math.sin(ang) * unit * 0.10)))
+                add_tube(mb, [rim, horn], unit * 0.005, mat=MAT_DARK, segments=4)
+            add_dome(mb, horn, (tan, bi, nrm), unit * 0.022, mat=MAT_ACCENT,
+                     rings=2, segments=10, flat=0.9)
+        mirror_end(mb, mark_, p, hull)
